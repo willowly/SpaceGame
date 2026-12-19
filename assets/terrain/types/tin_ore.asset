@@ -1,0 +1,6 @@
+type: terrain_type
+item: tin_ore
+texture: tin_ore
+dropChance: 0.200000
+effect: 
+name: tin_ore

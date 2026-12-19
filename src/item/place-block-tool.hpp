@@ -107,6 +107,7 @@ class PlaceBlockTool: public Tool {
                 } else {
                     placeResult.construction->placeBlock(placeResult.localBlockPos,block,placeResult.placeInfo);
                 }
+                world->playAudioEvent(sfx_place,placeResult.position);
                 return true;
             }
             return false;
@@ -119,6 +120,8 @@ class PlaceBlockTool: public Tool {
         };
         Block* block = nullptr;
         MaterialObject* material;
+
+        AudioEvent* sfx_place = {};
 
         string getTypeName() override {
             return "place_block_tool";
@@ -177,6 +180,7 @@ class PlaceBlockTool: public Tool {
                     user.heldItemData.setAction(0);
                     stack.amount--;
                     user.refreshTool(); //in case we run out
+                    
                 }
             }
         }

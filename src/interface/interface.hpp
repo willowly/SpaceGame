@@ -107,6 +107,7 @@ class Interface {
             model = glm::scale(model,vec3(rect.size * scale,1));
             RenderingSettings settings = {};
             settings.shadowPass = false;
+            settings.frustumCulling = false;
             vulkan.addMesh<UIExtraPushData>(quadMesh,material,UIExtraPushData(color.asVec4(),sprite),model,settings);
         }
 
@@ -135,6 +136,10 @@ struct DrawContext {
         }
 
         void disableClicks() {
+            clicksDisabled = true;
+        }
+
+        void enableClicks() {
             clicksDisabled = true;
         }
 

@@ -12,6 +12,7 @@ namespace TypeInfoLoader {
         
         TypeInfo* materialObject = registry.addTypeInfo<MaterialObject>("material_object");
         materialObject->addConstProperty("shader",&MaterialObject::shader);
+        materialObject->addConstProperty("options",&MaterialObject::options);
         materialObject->setFolderName("materials");
         
         TypeInfo* lit = registry.addTypeInfo<LitMaterialObject>("lit_material");
@@ -59,6 +60,7 @@ namespace TypeInfoLoader {
         particleEffectSettings->addConstProperty("emitter_shape",&ParticleEffectSettings::emitterShape);
         particleEffectSettings->addConstProperty("emitter_offset",&ParticleEffectSettings::emitterOffset);
         particleEffectSettings->addConstProperty("emitter_radius",&ParticleEffectSettings::emitterRadius);
+        particleEffectSettings->addConstProperty("gravity_factor",&ParticleEffectSettings::gravityFactor);
 
         TypeInfo* floatRange = registry.addTypeInfo<FloatRange>("float_range");
         floatRange->addConstProperty("start",&FloatRange::start);

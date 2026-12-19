@@ -28,14 +28,15 @@ class ParticleEffectActor : public Actor {
         }
 
         void spawn(World* world) override {
-
+            
             effect.spawn(getPosition(),getRotation());
+            effect.gravity = world->getGravityVector(getPosition()) * settings.gravityFactor;
             
         }
 
         string getTypeName() override 
         {
-            return "particle-system";
+            return "particle_effect_actor";
         }
 
         void addRenderables(Vulkan* vulkan,float dt,float interpolation) override {

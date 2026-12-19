@@ -25,6 +25,4 @@ void main() {
     outPosition = inPosition;
     outTextureID = inTextureID;
     outOreBlend = inOreBlend;
-
-    
 }

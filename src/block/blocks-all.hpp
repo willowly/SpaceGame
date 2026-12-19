@@ -9,3 +9,4 @@
 #include "container-block.hpp"
 #include "solar-panel-block.hpp"
 #include "battery-block.hpp"
+#include "oxygen-generator.hpp"

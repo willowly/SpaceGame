@@ -5,6 +5,8 @@
 #include "glm/gtc/random.hpp"
 #include "glm/gtx/quaternion.hpp"
 
+#include <span>
+
 namespace Random {
 
     // generates a value between 0 and -1
@@ -25,6 +27,12 @@ namespace Random {
 
     inline glm::quat rotation() {
         return glm::quat(glm::radians(box(vec3(360))));
+    }
+
+    template<typename T>
+    inline T& element(std::vector<T>& array) {
+        int i = std::floor(value() * array.size());
+        return array[i];
     }
     
 }

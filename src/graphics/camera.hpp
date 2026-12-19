@@ -4,7 +4,18 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/quaternion.hpp>
 
+#include "physics/ray.hpp"
+
 using glm::vec2,glm::vec3,glm::quat;
+
+struct Frustum {
+    Ray nearFace;
+    Ray farFace;
+    Ray rightFace;
+    Ray leftFace;
+    Ray topFace;
+    Ray bottomFace;
+};
 
 class Camera {
 
@@ -28,8 +39,8 @@ class Camera {
             rotation *= glm::angleAxis(glm::radians(rotationAmount.z),vec3(0,0,1));
         }
 
-        vec3 direction() {
-            return vec3(0,0,-1) * rotation;
+        vec3 direction() const {
+            return rotation * vec3(0,0,-1);
         }
 
         void setAspect(float x,float y) {
@@ -46,6 +57,37 @@ class Camera {
 
         glm::mat4 getProjectionMatrix() const {
             return glm::perspective(glm::radians(fov), aspect, nearClip, farClip);
+        }
+
+        Frustum getFrustum() const {
+            Frustum frustum;
+            const float halfVSide = farClip * tanf(glm::radians(fov*0.5f));
+            const float halfHSide = halfVSide * aspect;
+            const glm::vec3 frontMultFar = farClip * direction();
+
+            auto Up = rotation * glm::vec3(0,1,0);
+            auto Right = rotation * glm::vec3(1,0,0);
+
+            frustum.nearFace = { position + nearClip * direction(), direction() };
+            frustum.farFace = { position + frontMultFar, -direction() };
+            frustum.rightFace = { position,
+                                    glm::cross(frontMultFar - Right * halfHSide, Up) };
+            frustum.leftFace = { position,
+                                    glm::cross(Up,frontMultFar + Right * halfHSide) };
+            frustum.topFace = { position,
+                                    glm::cross(Right, frontMultFar - Up * halfVSide) };
+            frustum.bottomFace = { position,
+                                    glm::cross(frontMultFar + Up * halfVSide, Right) };
+
+
+            frustum.nearFace.direction = glm::normalize(frustum.nearFace.direction);
+            frustum.farFace.direction = glm::normalize(frustum.farFace.direction);
+            frustum.rightFace.direction = glm::normalize(frustum.rightFace.direction);
+            frustum.leftFace.direction = glm::normalize(frustum.leftFace.direction);
+            frustum.topFace.direction = glm::normalize(frustum.topFace.direction);
+            frustum.bottomFace.direction = glm::normalize(frustum.bottomFace.direction);
+
+            return frustum;
         }
 
 };

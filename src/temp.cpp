@@ -18,7 +18,7 @@ int main() {
 
     try {
 
-        GameApplication app;
+        TestApp app;
         
 
         app.run();

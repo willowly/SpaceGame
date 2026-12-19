@@ -1,0 +1,6 @@
+type: terrain_type
+item: stone
+texture: rock
+dropChance: 0.200000
+effect: 
+name: stone

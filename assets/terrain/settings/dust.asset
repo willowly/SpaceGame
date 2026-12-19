@@ -1,0 +1,38 @@
+type: terrain_settings
+generation_settings: 
+  noise_scale: 1.000000
+  radius: 500.000000
+  noise_factor: 15.000000
+  noise_octaves: 5
+  noise_gain: 0.300000
+  noise_lacunarity: 2.500000
+  stone_type: sand
+  ore_settings: 
+    0: 
+      type: tin_ore
+      attempts: 8
+      chance: 0.300000
+      minRadius: 1
+      maxRadius: 3.000000
+    1: 
+      type: coal_ore
+      attempts: 4
+      chance: 0.300000
+      minRadius: 1
+      maxRadius: 2.000000
+    2: 
+      type: lead_ore
+      attempts: 3
+      chance: 0.200000
+      minRadius: 1
+      maxRadius: 2.500000
+  debris_chance: 0.020000
+  debris_size: 0.100000
+gravity: 4.000000
+chunk_size: 30
+base_cell_size: 0.500000
+lod_distance: 50.000000
+lod_distance_factor: 3.000000
+debris_mesh: item_ore
+debris_material: sand
+name: dust

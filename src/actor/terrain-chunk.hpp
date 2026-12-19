@@ -26,16 +26,21 @@
 
 #define SURFACE_LVL 0.5
 
+struct DitherExtraPushData {
+    glm::ivec4 ditherFadeDistances; // x = close fade start y = close fade end, z = far fade start, w = far fade end
+};
+
 class TerrainChunk {
 
     public:
-        static const int LODscaleFactor = 2;
+        static const int LODscaleFactor = 4;
 
     private:
 
     ivec3 offset = {}; //offset in overall terrain cell-space
 
     std::vector<VoxelData> terrainData;
+    std::vector<VoxelMeshData> voxelMeshData; // relates voxels to triangles
     MeshData<TerrainVertex> meshData;
     int meshState = -1;
     MeshBuffer meshBuffer[FRAMES_IN_FLIGHT];
@@ -46,14 +51,17 @@ class TerrainChunk {
 
     std::vector<glm::mat4> debris;
     Buffer debrisBuffer[FRAMES_IN_FLIGHT];
+    int debrisBufferSize[FRAMES_IN_FLIGHT];
 
-    TerrainShape* physicsShape = nullptr;
+    VoxelMeshShape* physicsShape = nullptr;
 
     TerrainSettings* settings = {};
 
     unsigned int id = 0;
-    int size = 30;
-    float cellSize = 0.5f;
+    int size = 15;
+    float cellSize = 1.0f;
+
+    bool isEmpty = false;
 
    
 
@@ -65,16 +73,22 @@ class TerrainChunk {
 
     JPH::Body* body = nullptr;
 
+    bool bodyInWorld = false;
+
     ActorUserData physicsUserData;
 
     // TerrainChunk(const TerrainChunk& chunk) = delete;
     // TerrainChunk& operator=(const TerrainChunk& chunk) = delete;
 
-    int getPointIndex(int x,int y,int z) {
+    static int getPointIndexGeneric(int x,int y,int z,int size) {
         x = std::clamp(x,0,size-1);
         y = std::clamp(y,0,size-1);
         z = std::clamp(z,0,size-1);
         return x + y * size + z * size * size;
+    }
+
+    int getPointIndex(int x,int y,int z) {
+        return getPointIndexGeneric(x,y,z,size+1);
     }
 
     float getPoint(int x,int y,int z) {
@@ -91,39 +105,28 @@ class TerrainChunk {
         if(x < 0) {
             x = 0;
         }
-        if(x >= size) {
-            if(posX != nullptr) {
-                return posX->getPoint(x - size,y,z);
-            } else {
-                x = size-1;
-            }
+        if(x >= size+1) {
+            x = size;
         }
 
         if(y < 0) {
             y = 0;
         }
-        if(y >= size) {
-            if(posY != nullptr) {
-                return posY->getPoint(x,y - size,z);
-            } else {
-                y = size-1;
-            }
+        if(y >= size+1) {
+            y = size;
         }
 
         if(z < 0) {
             z = 0;
         }
-        if(z >= size) {
-            if(posZ != nullptr) {
-                return posZ->getPoint(x,y,z - size);
-            } else {
-                z = size-1;
-            }
+        if(z >= size+1) {
+            z = size;
         }
         // if(x < 0 || x >= chunkSize) return 0;
         // if(y < 0 || y >= chunkSize) return 0;
         // if(z < 0 || z >= chunkSize) return 0;
-        return terrainData.at(x + y * size + z * size * size).amount;
+        int index = getPointIndex(x,y,z);
+        return terrainData.at(index).amount;
     }
 
     bool getPointInsideUnsafe(int x,int y,int z) {
@@ -147,17 +150,17 @@ class TerrainChunk {
         return ((vec3)offset)*cellSize;
     }
 
-    TerrainChunk* posX = nullptr;
-    TerrainChunk* posZ = nullptr;
-    TerrainChunk* posY = nullptr;
+    // TerrainChunk* posX = nullptr;
+    // TerrainChunk* posZ = nullptr;
+    // TerrainChunk* posY = nullptr;
 
-    std::array<TerrainChunk*,LODscaleFactor*LODscaleFactor*LODscaleFactor> children = {};
+    //std::array<TerrainChunk*,LODscaleFactor*LODscaleFactor*LODscaleFactor> children = {};
 
 
 
     public:
 
-        bool renderChildren = false; //only modified on the main thread
+        bool render = false; //only modified on the main thread
 
         std::atomic<bool> isPlaceHolder = true;
         std::atomic<bool> isDataLoaded = false;
@@ -174,10 +177,6 @@ class TerrainChunk {
             return meshData.vertices.size();
         }
 
-        bool getChildrenReadyToRender() {
-            return childrenReadyToRender;
-        }
-
         // 
         bool isAvailable() {
             std::shared_lock lock(mtx,std::defer_lock);
@@ -190,9 +189,14 @@ class TerrainChunk {
             return false;
         }
 
-        void updateLOD(vec3 terrainPosition,vec3 cameraPosition,int lODLayer,float LODDistance) {
+        void enableRender() {
+            render = true;
+        }
+
+        void updateLOD(vec3 terrainPosition,vec3 cameraPosition,int lODLayer,float LODDistance,float LODFadeDistance) {
 
             if(isPlaceHolder) return;
+            if(isEmpty) return;
 
             std::shared_lock lock(mtx,std::defer_lock);
             if(!lock.try_lock()) {
@@ -200,21 +204,30 @@ class TerrainChunk {
             }
 
             vec3 center = getWorldCenter(terrainPosition);
-            if(lODLayer == 0 || glm::distance(center,cameraPosition) > LODDistance * cellSize) {
-                renderChildren = false;
-                
-                //Debug::drawCube(center,getWorldSize(),glm::identity<quat>(),Color(0,1,(lODLayer*0.2f)),0.02f);
-                //Debug::drawCube(terrainPosition+(vec3)offset * cellSize,vec3(1.0f),glm::identity<quat>(),Color(0,1,(lODLayer*0.2f)),0.02f);
+            vec3 delta = cameraPosition - center;
+            vec3 halfSize = vec3(size*cellSize*0.5f);
+
+            vec3 closestPoint;
+            closestPoint.x = glm::clamp(delta.x,-halfSize.x,halfSize.x);
+            closestPoint.y = glm::clamp(delta.y,-halfSize.y,halfSize.y);
+            closestPoint.z = glm::clamp(delta.z,-halfSize.z,halfSize.z);
+
+            
+            closestPoint += center;
+            
+            vec3 furthestPoint = vec3(center.x-halfSize.x*sign(delta.x),center.y-halfSize.y*sign(delta.y),center.z-halfSize.z*sign(delta.z));
+            
+
+
+            if(glm::distance(closestPoint,cameraPosition) > (LODDistance+LODFadeDistance) * cellSize) {
+                render = false;
             } else {
-                renderChildren = true;
-                if(lODLayer == 0) return;
-                for (auto child : children) {
-                    if(child == nullptr) continue;
-                    child->updateLOD(terrainPosition, cameraPosition, lODLayer-1, LODDistance);
+                render = true;
+                if(lODLayer > 0 && glm::distance(furthestPoint,cameraPosition) < (LODDistance-LODFadeDistance) * cellSize / LODscaleFactor) {
+                    render = false;
+                } else {
+                    render = true;
                 }
-                // if(!childrenReadyToRender) {
-                //     Debug::drawCube(center,getWorldSize(),glm::identity<quat>(),Color::red);
-                // }
             }
         }
 
@@ -229,7 +242,7 @@ class TerrainChunk {
                 throw std::runtime_error("timeout");
             }
 
-            children.fill({});
+            
             this->settings = &settings;
             
 
@@ -253,68 +266,147 @@ class TerrainChunk {
             if(settings.stoneType != nullptr) {
                 terrainTypes.push_back(*settings.stoneType);
             }
-            terrainData.resize(size*size*size);
+            if(settings.altStoneType != nullptr) {
+                terrainTypes.push_back(*settings.altStoneType);
+            }
+            terrainData.resize((size+1)*(size+1)*(size+1)); // one extra layer
+            voxelMeshData.resize(terrainData.size());
 
 
             Clock clock;
 
-            FastNoiseLite noise;
-            noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
-            noise.SetFractalType(FastNoiseLite::FractalType_FBm);
-            noise.SetFractalOctaves(settings.noiseOctaves);
-            noise.SetFractalGain(settings.noiseGain);
-            noise.SetFractalLacunarity(settings.noiseLacunarity);
-            noise.SetSeed(seed);
+            FastNoiseLite heightNoise;
+            heightNoise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
+            heightNoise.SetFractalType(FastNoiseLite::FractalType_FBm);
+            heightNoise.SetFractalOctaves(settings.noiseOctaves);
+            heightNoise.SetFractalGain(settings.noiseGain);
+            heightNoise.SetFractalLacunarity(settings.noiseLacunarity);
+            heightNoise.SetSeed(seed);
+
+            FastNoiseLite variationNoise;
+            variationNoise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
+            variationNoise.SetFractalType(FastNoiseLite::FractalType_FBm);
+            variationNoise.SetFractalOctaves(settings.variationNoise.noiseOctaves);
+            variationNoise.SetFractalGain(settings.variationNoise.noiseGain);
+            variationNoise.SetFractalLacunarity(settings.variationNoise.noiseLacunarity);
+            variationNoise.SetSeed(seed+1);
 
             //const SimplexNoise noise;
 
             // Gather noise data
 
+            // int downSampleFactor = 2;
+
+            // std::vector<float> noiseValues;
+            // noiseValues.reserve(pow(size/downSampleFactor,3));
+
+            // assert(downSampleFactor > 0);
+
+            // for (int z = 0; z < size; z += downSampleFactor)
+            // {
+                
+            //     //std::cout << "generating terrain " << percent << "%" << std::endl;
+            //     for (int y = 0; y < size; y += downSampleFactor)
+            //     {
+
+            //         for (int x = 0; x < size; x += downSampleFactor)
+            //         {
+            //             vec3 samplePos = vec3(x,y,z);
+            //             samplePos += offset;
+            //             samplePos *= cellSize;
+            //             vec3 noiseSamplePos = samplePos * settings.noiseScale;
+            //             noiseValues.push_back(noise.GetNoise(noiseSamplePos.x,noiseSamplePos.y,noiseSamplePos.z));
+            //         }
+            //     }
+            // }
+
             int i = 0;
-            for (int z = 0; z < size; z++)
+            for (int z = 0; z < size+1; z++)
             {
                 
                 //std::cout << "generating terrain " << percent << "%" << std::endl;
-                for (int y = 0; y < size; y++)
+                for (int y = 0; y < size+1; y++)
                 {
 
-                    for (int x = 0; x < size; x++)
+                    for (int x = 0; x < size+1; x++)
                     {
+                        
+                        // ivec3 downSamplePos = ivec3(x,y,z)/downSampleFactor;
+                        // int index = getPointIndexGeneric(downSamplePos.x,downSamplePos.y,downSamplePos.z,size/downSampleFactor);
+
+                        // float noiseValue = noiseValues[index];
+
+
+
                         vec3 samplePos = vec3(x,y,z);
                         samplePos += offset;
                         samplePos *= cellSize;
                         vec3 noiseSamplePos = samplePos * settings.noiseScale;
-                        float noiseValue = noise.GetNoise(noiseSamplePos.x,noiseSamplePos.y,noiseSamplePos.z);
-                        //float noiseValue = noise.fractal(5,noiseSamplePos.x,noiseSamplePos.y,noiseSamplePos.z);
+                        float noiseValue = heightNoise.GetNoise(noiseSamplePos.x,noiseSamplePos.y,noiseSamplePos.z);
 
+                        noiseSamplePos = samplePos * settings.variationNoise.scale;
+                        float colorVariation = variationNoise.GetNoise(noiseSamplePos.x,noiseSamplePos.y,noiseSamplePos.z);
 
-                        float distance = glm::length(samplePos);
+                        terrainData[i].color = ((colorVariation * settings.variationSharpness) + 0.5)*0.5f;
+
+                        float distance = glm::length((vec3)samplePos);
                         terrainData[i].amount = (settings.radius-distance) + (noiseValue * settings.noiseFactor);
                         i++;
                     }
                 }
             }
+            
 
-            if(cellSize == 0.5f) {
-                for (auto& ore : settings.oreSettings)
-                {
-                    generateOre(ore);
-                }
-                
+            int generatorIndex = 0;
+            for (auto& ore : settings.oreSettings)
+            {
+                generateOreMultiChunk(ore,generatorIndex);
+                generatorIndex++;
             }
-            std::cout << "generation time:" << clock.getTime() << std::endl;
+
+            //generateCraters();
+            //std::cout << "generation time:" << clock.getTime() << std::endl;
             meshOutOfDate = true;
             isDataLoaded = true;
             // generateOre(2,60,0.4,offset,chunk);
         }
 
-        void generateOre(OreSettings ore) {
+        unsigned int getChunkSeed(ivec3 offset) {
+            unsigned int h = seed
+                   + (unsigned int)offset.x * 374761393U
+                   + (unsigned int)offset.y * 668265263U
+                   + (unsigned int)offset.z * 2147483647U;
+
+            h = (h ^ (h >> 13)) * 1274126177U;
+            return h ^ (h >> 16);
+        }
+
+        void generateOreMultiChunk(OreSettings ore,int generatorIndex) {
+            for (int x = -1; x <= 1; x++)
+            {
+                for (int y = -1; y <= 1; y++)
+                {
+                    for (int z = -1; z <= 1; z++)
+                    {
+                        generateOre(ore,ivec3(x,y,z)*size,generatorIndex);
+                    }
+                }
+            }
+            
+        }
+
+        // generator index makes sure that ores from different types don't generate on top of each other
+        void generateOre(OreSettings ore,ivec3 relativeOffset,int generatorIndex) {
 
             int id = terrainTypes.size();
             terrainTypes.push_back(*ore.type);
 
             std::random_device rd;
             std::mt19937 e2(rd());
+
+            unsigned int chunkSeed = getChunkSeed(offset+relativeOffset)+generatorIndex;
+            //std::cout << StringHelper::toString(offset+relativeOffset) << " seed: " << chunkSeed << std::endl;
+            e2.seed(chunkSeed);
             std::uniform_real_distribution<> randomValue(0, 1);
             std::uniform_real_distribution<> randomPosition(0, size);
             std::uniform_real_distribution<> randomRadius(ore.minRadius, ore.maxRadius);
@@ -334,13 +426,39 @@ class TerrainChunk {
                 TerraformSettings settings;
                 settings.changeTerrainType = true;
                 settings.terrainTypeId = id;
-                terraformSphereUnsafe(cellToLocalSpace(position),randomRadius(e2),0,results,settings);
+                terraformSphereUnsafe(cellToLocalSpace(position+(vec3)relativeOffset),randomRadius(e2),0,results,settings);
+            }
+            
+        }
+
+        void generateCraters() {
+
+            std::random_device rd;
+            std::mt19937 e2(rd());
+            std::uniform_real_distribution<> randomValue(0, 1);
+            std::uniform_real_distribution<> randomPosition(0, size);
+            std::uniform_real_distribution<> randomRadius(2, 3);
+
+            for (size_t i = 0; i < 20; i++)
+            {
+                // if(randomValue(e2) > 0.5f) {
+                //     continue;
+                // }
+                
+                vec3 position = {};
+                position.x = randomPosition(e2);
+                position.y = randomPosition(e2);
+                position.z = randomPosition(e2);
+
+                TerraformResults results;
+                TerraformSettings settings;
+                terraformSphereUnsafe(cellToLocalSpace(position),randomRadius(e2),-5,results,settings);
             }
             
         }
 
         vec3 cellToLocalSpace(vec3 position) {
-            return position + ((vec3)offset * cellSize);
+            return (position * cellSize) + ((vec3)offset * cellSize);
         }
 
         static vec3 getWorldCenter(vec3 terrainPosition,ivec3 pos,float worldSize) {
@@ -430,11 +548,11 @@ class TerrainChunk {
 
                 Physics::initalizePhysicsGlobal();
 
-                TerrainShapeSettings settings(meshData,terrainData,size*cellSize);
+                VoxelMeshShapeSettings settings(meshData,voxelMeshData,size*cellSize);
 
                 JPH::Shape::ShapeResult result;
 
-                physicsShape = new TerrainShape(settings,result);
+                physicsShape = new VoxelMeshShape(settings,result);
 
                 // we can do something please
                 JPH::BodyCreationSettings bodySettings(physicsShape, Physics::toJoltVec(position), JPH::Quat::sIdentity(), JPH::EMotionType::Static, Layers::NON_MOVING);
@@ -450,12 +568,25 @@ class TerrainChunk {
                 body = world->physics_system.GetBodyInterface().CreateBody(bodySettings);
                 world->physics_system.GetBodyInterface().AddBody(body->GetID(),JPH::EActivation::Activate);
 
+                bodyInWorld = true;
+
                 physicsMeshOutOfDate = false;
 
             } else {
                 if(physicsShape != nullptr && physicsMeshOutOfDate) {
-                    physicsShape->UpdateMesh(meshData,terrainData); //copy over the data :3
+                    physicsShape->UpdateMesh(meshData,voxelMeshData); //copy over the data :3
                     physicsMeshOutOfDate = false;
+                }
+                if(!render) {
+                    if(bodyInWorld) {
+                        world->physics_system.GetBodyInterface().RemoveBody(body->GetID());
+                        bodyInWorld = false;
+                    }
+                } else {
+                    if(!bodyInWorld) {
+                        world->physics_system.GetBodyInterface().AddBody(body->GetID(),JPH::EActivation::DontActivate);
+                        bodyInWorld = true;
+                    }
                 }
              }
 
@@ -470,6 +601,7 @@ class TerrainChunk {
                 world->physics_system.GetBodyInterface().RemoveBody(body->GetID());
                 world->physics_system.GetBodyInterface().DestroyBody(body->GetID());
             }
+            isEmpty = true;
         }
 
         data_TerrainChunk save(ivec3 location) {
@@ -503,15 +635,15 @@ class TerrainChunk {
         }
         
 
-        void addDebrisRenderables(Vulkan* vulkan,vec3 chunkPosition) {
+        void addDebrisRenderables(Vulkan* vulkan,vec3 chunkPosition,DitherExtraPushData push,RenderingSettings renderSettings) {
             //if(debris.size() == 0) return;
             std::shared_lock lock(mtx,std::defer_lock);
 
             if(lock.try_lock()) {
                 if(meshState == -1) return;
                 if(debrisBuffer[meshState].buffer == VK_NULL_HANDLE) return; //this shouldn't happen but whatever
-                if(settings != nullptr && settings->debrisMesh != nullptr && settings->debrisMaterial != nullptr) {
-                    vulkan->addMeshInstanced(settings->debrisMesh->meshBuffer,settings->debrisMaterial->material,{},debrisBuffer[meshState],debris.size());
+                if(settings != nullptr && settings->debrisMesh != nullptr && settings->debrisMaterial != nullptr && debrisBufferSize[meshState] > 0) {
+                    vulkan->addMeshInstanced<DitherExtraPushData>(settings->debrisMesh->meshBuffer,settings->debrisMaterial->material,push,renderSettings,debrisBuffer[meshState],debrisBufferSize[meshState]);
                 }
             }
         }
@@ -524,6 +656,7 @@ class TerrainChunk {
                     if(meshData.vertices.size() == 0 || meshData.indices.size() == 0) return;
                     meshBuffer[0] = vulkan->createMeshBuffers(meshData.vertices,meshData.indices);
                     if(debris.size() > 0) debrisBuffer[0] = vulkan->createArrayBuffer(debris);
+                    debrisBufferSize[0] = debris.size();
                     //meshBuffer[1] = vulkan->createMeshBuffers(meshData.vertices,meshData.indices);
                     gpuMeshOutOfDate = false;
                     meshState = 0;
@@ -532,7 +665,10 @@ class TerrainChunk {
                         meshState++;
                         if(meshState >= FRAMES_IN_FLIGHT) meshState = 0;
                         vulkan->updateMeshBuffer(meshBuffer[meshState],meshData.vertices,meshData.indices);
-                        if(debris.size() > 0) vulkan->updateArrayBuffer(debrisBuffer[meshState],debris);
+                        if(debris.size() > 0) {
+                            vulkan->updateArrayBuffer(debrisBuffer[meshState],debris);
+                        }
+                        debrisBufferSize[meshState] = debris.size();
                         gpuMeshOutOfDate = false;
                     }
                 }
@@ -540,27 +676,57 @@ class TerrainChunk {
             }
         }
 
-        void addRenderables(Vulkan* vulkan,float dt,vec3 position,Material material) {
+        DitherExtraPushData getDitherPushData(int layer,vec3 chunkPosition) {
+
+            float LODdistance = settings->LODdistance * cellSize;
+            DitherExtraPushData extraPushData;
+            extraPushData.ditherFadeDistances = glm::ivec4(0,0,99999999,99999999);
+
+            if(layer < settings->LODlayers-1) {
+                extraPushData.ditherFadeDistances.z = LODdistance;
+                extraPushData.ditherFadeDistances.w = LODdistance+settings->LODfadeDistance*cellSize;
+            }
+
+            if(layer > 0) {
+                LODdistance /= LODscaleFactor;
+                extraPushData.ditherFadeDistances.x = LODdistance;
+                extraPushData.ditherFadeDistances.y = LODdistance+settings->LODfadeDistance*(cellSize/LODscaleFactor);
+            }
+
+            return extraPushData;
+        }
+
+        RenderingSettings getRenderingSettings(vec3 chunkPosition) {
+            RenderingSettings settings = {};
+            settings.frustumCulling = true;
+            settings.boundsMin = chunkPosition;
+            settings.boundsMax = settings.boundsMin + size*cellSize;
+
+            return settings;
+        }
+
+        void addRenderables(Vulkan* vulkan,float dt,glm::mat4 matrix,int layer,Material material) {
             if(!readyToRender) return;
 
-            vec3 chunkPosition = position+((vec3)offset*cellSize);
-            addDebrisRenderables(vulkan,chunkPosition);
+            if(!render) return;
 
-            updateBuffers(vulkan);
-
-            if(renderChildren && childrenReadyToRender) {
-                for (auto child : children) {
-                    if(child == nullptr) continue;
-                    assert(child != nullptr);
-                    child->addRenderables(vulkan, dt, position, material);
-                
-                }
-                return;
-            }
+            
+            glm::mat chunkMatrix = matrix*glm::translate(glm::mat4(1.0f),(vec3)offset*cellSize);
+            vec3 chunkPosition = chunkMatrix[3];
+            
+            float LODdistance = settings->LODdistance * cellSize;
+            
+            DitherExtraPushData extraPushData = getDitherPushData(layer,chunkPosition);
+            
+            auto settings = getRenderingSettings(chunkPosition);
+            
+            
+            addDebrisRenderables(vulkan,chunkPosition,extraPushData,settings);
             
             if(meshState != -1) {
-                vulkan->addMesh(meshBuffer[meshState],material,glm::translate(glm::mat4(1.0f),chunkPosition));
+                vulkan->addMesh<DitherExtraPushData>(meshBuffer[meshState],material,extraPushData,chunkMatrix,settings);
             }
+            updateBuffers(vulkan);
         }
 
         void drawDebug(vec3 position) {
@@ -640,15 +806,21 @@ class TerrainChunk {
             //randomizeNormals();
             smoothNormals();
 
-            if(cellSize <= 2.0f) {
+            if(meshData.vertices.size() == 0) {
+                isEmpty = true;
+            }
+
+            if(!isEmpty && cellSize <= 2.0f) {
                 generateDebris(terrainPosition);
             }
             
             //std::cout << "chunk ready to render " << std::endl;
             readyToRender = true;
             meshOutOfDate = false;
-            gpuMeshOutOfDate = true;
-            physicsMeshOutOfDate = true;
+            if(!isEmpty) {
+                gpuMeshOutOfDate = true;
+                physicsMeshOutOfDate = true;
+            }
         }
 
         void generateDebris(vec3 terrainPosition) {
@@ -746,7 +918,7 @@ class TerrainChunk {
             int i = 0;
             int startIndex = meshData.indices.size();
             int cellIndex = getPointIndex(cellPos.x,cellPos.y,cellPos.z);
-            terrainData[cellIndex].verticesStart = startIndex;
+            voxelMeshData[cellIndex].verticesStart = startIndex;
             int face[3];
             ivec4 textureIDVec = ivec4(0);
 
@@ -792,6 +964,7 @@ class TerrainChunk {
                 
                 textureIDVec[vertIndex] = texture;
                 vertex.oreBlend[vertIndex] = 1;
+                vertex.oreBlend.w = terrainData[closestCellIndex].color;
 
                 #ifdef TERRAIN_DEBUG_CHECKER
                     ivec3 chunkPos = offset/size;
@@ -836,7 +1009,7 @@ class TerrainChunk {
                 }
                 i++;
             }
-            terrainData[cellIndex].verticesEnd = meshData.indices.size();
+            voxelMeshData[cellIndex].verticesEnd = meshData.indices.size();
             //meshData.indices.clear();
             
             
@@ -850,71 +1023,71 @@ class TerrainChunk {
             return glm::length2(glm::cross((b - a),(c - a))) <= 1.0e-11f;
         }
 
-        void connectPosX(TerrainChunk* chunk) {
+        // void connectPosX(TerrainChunk* chunk) {
 
-            std::unique_lock lock(mtx);
+        //     std::unique_lock lock(mtx);
 
-            if(posX != chunk) {
-                posX = chunk;
-                meshOutOfDate = true;
-                //generateMesh();
-            }
-        }
+        //     if(posX != chunk) {
+        //         posX = chunk;
+        //         meshOutOfDate = true;
+        //         //generateMesh();
+        //     }
+        // }
 
-        void connectPosZ(TerrainChunk* chunk) {
+        // void connectPosZ(TerrainChunk* chunk) {
 
-            std::unique_lock lock(mtx);
+        //     std::unique_lock lock(mtx);
 
-            if(posZ != chunk) {
-                posZ = chunk;
-                meshOutOfDate = true;
-                //generateMesh();
-            }
-        }
+        //     if(posZ != chunk) {
+        //         posZ = chunk;
+        //         meshOutOfDate = true;
+        //         //generateMesh();
+        //     }
+        // }
 
-        void connectPosY(TerrainChunk* chunk) {
+        // void connectPosY(TerrainChunk* chunk) {
 
-            std::unique_lock lock(mtx);
+        //     std::unique_lock lock(mtx);
             
-            if(posY != chunk) {
-                posY = chunk;
-                meshOutOfDate = true;
-                //generateMesh();
-            }
-        }
+        //     if(posY != chunk) {
+        //         posY = chunk;
+        //         meshOutOfDate = true;
+        //         //generateMesh();
+        //     }
+        // }
 
         int getChildIndex(ivec3 pos) {
             return pos.x + (pos.y * LODscaleFactor) + (pos.z * LODscaleFactor * LODscaleFactor);
         }
 
-        void setChild(TerrainChunk* chunk,ivec3 pos) {
+        // void setChild(TerrainChunk* chunk,ivec3 pos) {
 
-            std::unique_lock lock(mtx);
+        //     std::unique_lock lock(mtx);
 
-            int index = getChildIndex(pos);
-            assert(index >= 0 && index < children.size());
-            if(children[index] != nullptr) {
-                Debug::warn("hi");
-            }
-            children[index] = chunk;
-            childrenReadyToRender = allChildrenReadyUnsafe();
-        }
+        //     int index = getChildIndex(pos);
+        //     assert(index >= 0 && index < children.size());
+        //     if(children[index] != nullptr) {
+        //         Debug::warn("hi");
+        //     }
+        //     children[index] = chunk;
+        //     childrenReadyToRender = allChildrenReadyUnsafe();
+        // }
 
-        bool allChildrenReadyUnsafe() {
-            for (auto child : children) {
-                if(child == nullptr) return false;
-            }
-            return true;
-        }
+        // bool allChildrenReadyUnsafe() {
+        //     for (auto child : children) {
+        //         if(child == nullptr) return false;
+        //     }
+        //     return true;
+        // }
 
-        int loadedChildCount() {
-            std::shared_lock lock(mtx);
-            int count = 0;
-            for (auto child : children) {
-                if(child != nullptr) count++;
-            }
-            return count;
-        }
+        // int loadedChildCount() {
+        //     std::shared_lock lock(mtx);
+        //     int count = 0;
+        //     for (auto child : children) {
+        //         if(child != nullptr) count++;
+        //     }
+        //     return count;
+        // }
 
         vec3 getEdgePos(int index,float t) {
             switch(index) {

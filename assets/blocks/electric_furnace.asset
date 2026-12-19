@@ -4,10 +4,13 @@ mesh: block
 texture: electric_furnace
 widget: furnace_widget
 category: smelting
+max_ingredients: 1
 fuel_burner: 
   burn_speed: 1.000000
   smart_fuel: 0
 electric: 1
 electric_use_speed: 10.000000
+allow_manual: 0
+manual_progress: 0.500000
 default_drop: electric_furnace
 solid: 0

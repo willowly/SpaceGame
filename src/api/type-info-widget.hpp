@@ -52,6 +52,8 @@ namespace TypeInfoLoader {
         playerWidget->addConstProperty("cursor_rect_width",&PlayerWidget::cursorRectWidth);
         playerWidget->addConstProperty("character_panel_size",&PlayerWidget::characterPanelSize);
         playerWidget->addConstProperty("recipe_slot",&PlayerWidget::recipeSlot);
+        playerWidget->addConstProperty("oxygen_bar",&PlayerWidget::oxygenBar);
+        playerWidget->addConstProperty("inventory_bar",&PlayerWidget::inventoryBar);
         playerWidget->setParent(widget);
 
         TypeInfo* furnaceWidget = registry.addTypeInfo<FurnaceWidget>("furnace_widget");
@@ -129,6 +131,20 @@ namespace TypeInfoLoader {
         panelWidget->addConstProperty("sprite",&PanelWidget::sprite);
         panelWidget->addConstProperty("color",&PanelWidget::color);
         panelWidget->setParent(widget);
+
+
+        TypeInfo* progressBarWidget = registry.addTypeInfo<ProgressBarWidget>("progress_bar_widget");
+        //textWidget->parent = widget;
+        progressBarWidget->constructorFunction = [&]() { return std::make_unique<ProgressBarWidget>(); };
+        progressBarWidget->addConstProperty("position",&ProgressBarWidget::position);
+        progressBarWidget->addConstProperty("size",&ProgressBarWidget::size);
+        progressBarWidget->addConstProperty("anchor",&ProgressBarWidget::anchor);
+        progressBarWidget->addConstProperty("pivot",&ProgressBarWidget::pivot);
+        progressBarWidget->addConstProperty("sprite",&ProgressBarWidget::sprite);
+        progressBarWidget->addConstProperty("color",&ProgressBarWidget::color);
+        progressBarWidget->addConstProperty("background_sprite",&ProgressBarWidget::backgroundSprite);
+        progressBarWidget->addConstProperty("background_color",&ProgressBarWidget::backgroundColor);
+        progressBarWidget->setParent(widget);
 
         TypeInfo* containerWidget = registry.addTypeInfo<ContainerWidget>("container_widget");
         //furnaceWidget->parent = widget;

@@ -1,8 +1,11 @@
 type: pickaxe_tool
-durability: 500
+durability: 100
 mine_radius: 0.750000
 mine_amount: 5.000000
 reach: 5.000000
+breakEffect: break_stone
+sfx_dig: Stone_Hit
+sfx_swing: Item
 anticipation_time: 0.300000
 cooldown_time: 0.500000
 anticipation_rotation: 
@@ -41,3 +44,5 @@ default_sprite:
 default_model: pickaxe
 default_material: pickaxe
 default_model_scale: 0.300000
+default_weight: 1.000000
+fuel_value: 0.000000

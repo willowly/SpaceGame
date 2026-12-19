@@ -682,7 +682,7 @@ class TypeInfo {
     
     std::vector<std::unique_ptr<GenericPropertyInfo>> properties;
     std::map<string,GenericPropertyInfo*> propertyMap;
-    
+
     string name = "";
     string folderName = "";
     string typeIdName = "";
@@ -691,7 +691,7 @@ class TypeInfo {
     TypeInfo* parent = nullptr;
     
     public:
-        std::function<std::unique_ptr<Object>()> constructorFunction = {};
+        std::function<std::variant<std::unique_ptr<Object>,std::any>()> constructorFunction = {};
         std::vector<TypeInfo*> derived;
         bool isEnum;
         std::vector<string> enumNames;
@@ -699,6 +699,7 @@ class TypeInfo {
         TypeInfo() = default;
         TypeInfo(string name) : name(name) {}
         TypeInfo(string name,string typeIdName) : name(name), typeIdName(typeIdName) {}
+
         template<typename ClassType,typename PropertyType>
         GenericPropertyInfo* addConstProperty(string name, PropertyType ClassType::* property) {
             auto info = std::make_unique<PropertyInfo<ClassType,PropertyType>>(name,property);

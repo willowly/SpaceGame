@@ -25,3 +25,85 @@ character_panel_size:
   x: 400.000000
   y: 200.000000
 recipe_slot: recipe_slot
+oxygen_bar: 
+  position: 
+    x: 100.000000
+    y: -100.000000
+  size: 
+    x: 300.000000
+    y: 30.000000
+  anchor: 
+    x: 0.000000
+    y: 1.000000
+  pivot: 
+    x: 0.000000
+    y: 1.000000
+  sprite: 
+    texture: solid
+    rect: 
+      position: 
+        x: 0.000000
+        y: 0.000000
+      size: 
+        x: 0.000000
+        y: 0.000000
+  color: 
+    r: 0.161765
+    g: 0.926038
+    b: 1.000000
+    a: 1.000000
+  background_sprite: 
+    texture: solid
+    rect: 
+      position: 
+        x: 0.000000
+        y: 0.000000
+      size: 
+        x: 0.000000
+        y: 0.000000
+  background_color: 
+    r: 0.000000
+    g: 0.100490
+    b: 0.200980
+    a: 1.000000
+inventory_bar: 
+  position: 
+    x: 100.000000
+    y: -150.000000
+  size: 
+    x: 300.000000
+    y: 30.000000
+  anchor: 
+    x: 0.000000
+    y: 1.000000
+  pivot: 
+    x: 0.000000
+    y: 1.000000
+  sprite: 
+    texture: solid
+    rect: 
+      position: 
+        x: 0.000000
+        y: 0.000000
+      size: 
+        x: 0.000000
+        y: 0.000000
+  color: 
+    r: 0.151961
+    g: 0.151961
+    b: 0.151961
+    a: 1.000000
+  background_sprite: 
+    texture: solid
+    rect: 
+      position: 
+        x: 0.000000
+        y: 0.000000
+      size: 
+        x: 0.000000
+        y: 0.000000
+  background_color: 
+    r: 0.000000
+    g: 0.000000
+    b: 0.000000
+    a: 1.000000

@@ -9,7 +9,7 @@
 class Actor;
 class Item;
 class Block;
-class Recipe;
+struct Recipe;
 class TerrainSettings;
 
 using std::string;

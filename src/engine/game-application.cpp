@@ -9,10 +9,12 @@ void GameApplication::spawnPlayer(vec3 pos) {
     if(playerPrototype != nullptr) {
         playerID = world->spawn(Character::makeInstance(playerPrototype,pos))->id;
     }
+
+    lua["player"] = world->getActor<Character>(playerID);
 }
 
 void GameApplication::spawnPlanetScene()  {
-    spawnPlayer(vec3(-57,0,6));
+    spawnPlayer(vec3(0,10,0));
 
     std::minstd_rand rnd;
 
@@ -21,7 +23,7 @@ void GameApplication::spawnPlanetScene()  {
     
     auto terrainMaterial = registry.getMaterial(Loader::DEFAULT_TERRAIN_MATERIAL_KEY);
     auto dustSettings = registry.getPtr<TerrainSettings>("dust");
-    //auto moonSettings = registry.getPtr<TerrainSettings>("moon");
+    auto moonSettings = registry.getPtr<TerrainSettings>("moon");
 
     if(dustSettings == nullptr) {
         return;
@@ -38,13 +40,65 @@ void GameApplication::spawnPlanetScene()  {
 
     terrain = world->spawn(Terrain::makeInstance(terrainMaterial,*dustSettings,rnd(),vec3(0,-dustSettings->generationSettings.radius,0)));
     terrainLoader.addTerrain(terrain->id);
-    // terrain = world->spawn(Terrain::makeInstance(terrainMaterial,*moonSettings,rnd(),vec3(1500,0,0)));
+    // terrain = world->spawn(Terrain::makeInstance(terrainMaterial,*moonSettings,rnd(),vec3(0,5000,0)));
     // terrainLoader.addTerrain(terrain->id);
+}
+
+void GameApplication::spawnAsteroidScene()  {
+    spawnPlayer(vec3(0,10,0));
+
+    std::minstd_rand rnd;
+
+    rnd.seed(1);
+
+    
+    auto terrainMaterial = registry.getMaterial(Loader::DEFAULT_TERRAIN_MATERIAL_KEY);
+    auto asteroidSettings = registry.getPtr<TerrainSettings>("asteroid");
+
+    if(asteroidSettings == nullptr) {
+        return;
+    }
+
+    for (size_t i = 0; i < 10; i++)
+    {
+        std::uniform_real_distribution<> dist(-5000, 5000);
+        vec3 position = vec3(dist(rnd),dist(rnd),dist(rnd));
+        std::cout << "spawning terrain at position " << StringHelper::toString(position) << std::endl;
+        auto terrain = world->spawn(Terrain::makeInstance(terrainMaterial,*asteroidSettings,rnd(),position));
+        terrainLoader.addTerrain(terrain->id);
+    }
+
+    terrain = world->spawn(Terrain::makeInstance(terrainMaterial,*asteroidSettings,rnd(),vec3(0,-asteroidSettings->generationSettings.radius,0)));
+    terrainLoader.addTerrain(terrain->id);
+    // terrain = world->spawn(Terrain::makeInstance(terrainMaterial,*moonSettings,rnd(),vec3(0,5000,0)));
+    // terrainLoader.addTerrain(terrain->id);
+}
+
+void GameApplication::spawnTestScene() {
+    spawnPlayer(vec3(0,0,0));
+
+    auto actorPrototype = registry.getActor<PropActor>("test_box");
+    if(actorPrototype) {
+        world->spawn(PropActor::makeInstance(actorPrototype,vec3(0,0,-5)));
+    }
+}
+
+// void GameApplication::collectSaveFiles() {
+//     saveFiles.clear();
+// }
+
+inline void my_panic(sol::optional<std::string> maybe_msg) {
+	std::cerr << "Lua is in a panic state and will now abort() the application" << std::endl;
+	if (maybe_msg) {
+		const std::string& msg = maybe_msg.value();
+		std::cerr << "\terror message: " << msg << std::endl;
+	}
+	// When this function exits, Lua will exhibit default behavior and abort()
 }
 
 void GameApplication::setup() {
     
-    lua = sol::state();
+    lua = sol::state(sol::c_call<decltype(&my_panic), &my_panic>);
             // Load
     lua.open_libraries(sol::lib::base, sol::lib::package);
     API::loadAPIAll(lua);
@@ -61,7 +115,7 @@ void GameApplication::setup() {
 
     lastTime = (float)glfwGetTime();
 
-    vulkan->ambientLight = Color::black;
+    //vulkan->ambientLight = Color::black;
 
     SkyboxMaterialData skyboxMaterial;
     skyboxMaterial.top = registry.getTexture("space_up");
@@ -72,124 +126,45 @@ void GameApplication::setup() {
     skyboxMaterial.back = registry.getTexture("space_bk");
 
     skybox.loadResources(*vulkan,skyboxMaterial);
-
-    // prototypes
-
-    auto playerPrototype = registry.getActor<Character>("player");
-
-
-    // terrain setup
-
-    //IMGUI FONT SETUp
-    //ImGui::PushFont(defaultFont, 14.0f);
-
-    registry.addAny<TerrainType>("sand",TerrainType("sand",registry.getItem("sand"),registry.getTexture("sand")));
-    registry.addAny<TerrainType>("stone",TerrainType("stone",registry.getItem("stone"),registry.getTexture("rock")));
-    registry.addAny<TerrainType>("tin_ore",TerrainType("tin_ore",registry.getItem("tin_ore"),registry.getTexture("tin_ore")));
-    registry.addAny<TerrainType>("coal_ore",TerrainType("coal_ore",registry.getItem("coal_ore"),registry.getTexture("coal_ore")));
-     registry.addAny<TerrainType>("lead_ore",TerrainType("lead_ore",registry.getItem("lead_ore"),registry.getTexture("lead_ore")));
-    
-    registry.addAny<TerrainSettings>("dust",{});
-    registry.addAny<TerrainSettings>("moon",{});
-
-    auto dustSettings = registry.getPtr<TerrainSettings>("dust");
-    dustSettings->name = "dust";
-    dustSettings->generationSettings.noiseScale = 1;
-    dustSettings->generationSettings.radius = 500;
-    dustSettings->generationSettings.noiseFactor = 15;
-    dustSettings->generationSettings.noiseOctaves = 5;
-    dustSettings->generationSettings.noiseGain = 0.3f;
-    dustSettings->generationSettings.noiseLacunarity = 2.5f;
-    dustSettings->generationSettings.stoneType = registry.getPtr<TerrainType>("sand");
-    dustSettings->generationSettings.oreSettings.push_back(
-        OreSettings{
-            .type = registry.getPtr<TerrainType>("tin_ore"),
-            .attempts = 8,
-            .chance = 0.3f,
-            .minRadius = 1,
-            .maxRadius = 3,
-        }
-    );
-    dustSettings->generationSettings.oreSettings.push_back(
-        OreSettings{
-            .type = registry.getPtr<TerrainType>("coal_ore"),
-            .attempts = 4,
-            .chance = 0.3f,
-            .minRadius = 1,
-            .maxRadius = 2,
-        }
-    );
-    dustSettings->generationSettings.oreSettings.push_back(
-        OreSettings{
-            .type = registry.getPtr<TerrainType>("lead_ore"),
-            .attempts = 3,
-            .chance = 0.2f,
-            .minRadius = 1,
-            .maxRadius = 2.5,
-        }
-    );
-    dustSettings->LODdistance = 50;
-    dustSettings->LODlayers = 6;
-    dustSettings->gravity = 4;
-    dustSettings->debrisMesh = registry.getModel("item_ore");
-    dustSettings->debrisMaterial = registry.getPtr<MaterialObject>("sand");
-
-    auto moonSettings = registry.getPtr<TerrainSettings>("moon");
-    moonSettings->name = "moon";
-    moonSettings->generationSettings.noiseScale = 1;
-    moonSettings->generationSettings.radius = 100;
-    moonSettings->generationSettings.noiseFactor = 8;
-    moonSettings->generationSettings.noiseOctaves = 5;
-    moonSettings->generationSettings.noiseGain = 0.3f;
-    moonSettings->generationSettings.noiseLacunarity = 2.5f;
-    moonSettings->generationSettings.stoneType = registry.getPtr<TerrainType>("stone");
-    moonSettings->LODdistance = 200;
-    moonSettings->LODlayers = 5;
-    moonSettings->gravity = 2;
-    moonSettings->debrisMesh = registry.getModel("item_ore");
-    moonSettings->debrisMaterial = registry.getPtr<MaterialObject>("stone");
-    
-    
-    registry.addRecipesToVector(playerPrototype->recipes,RecipeFilter{
-        .category = "crafting",
-        .maxIngredients = 1
-    });
-    
-
-    PipelineOptions options;
-    options.blend = VK_TRUE;
-    LitMaterialData materialData;
-
-    materialData.texture = registry.getTexture("rock");
-    auto particleMaterial = vulkan->createMaterial<LitMaterialData,Vertex>("lit",materialData,options);
-
-    // recipes
     
     // wowie
-
-    // auto pickaxe = dynamic_cast<PickaxeTool*>(registry.getItem("pickaxe")); 
-    // pickaxe->testEffect = effectPrototype;
-
-    //registry.addMaterial("shadow_test",vulkan->createMaterial<UIMaterialData,UIVertex>("shadow_test",UIMaterialData(),options));
-
-    //physicsActor = world.spawn(RigidbodyActor::makeInstance(physicsPrototype,player->getEyePosition(),player->getEyeRotation(),player->getEyeDirection()*20.0f,vec3(0.0f)));
-
     world = std::make_unique<World>();
+
+    lua["spawnTerrain"] = [&] (TerrainSettings settings,vec3 position) {
+        auto terrainMaterial = registry.getMaterial(Loader::DEFAULT_TERRAIN_MATERIAL_KEY);
+        terrain = world->spawn(Terrain::makeInstance(terrainMaterial,settings,0,position));
+        TerrainLoader* loader = lua["terrainLoader"];
+        if(loader != nullptr && terrain != nullptr) {
+            loader->addTerrain(terrain->id);
+        }
+    };
+
+    lua["spawnPlayer"] = [&](vec3 position) {
+        spawnPlayer(position);
+    };
+
+
+    world->setAudioEngine(&audioEngine);
 
     world->constructionMaterial = vulkan->createMaterial<LitMaterialData,ConstructionVertex>("construction",LitMaterialData(registry.getTexture("rock")));
 
     assetViewer.registry = &registry;
     assetViewer.vulkan = vulkan;
 
-    spawnPlanetScene();
+}
+
+void GameApplication::loadScenario(string scenario) {
+    //spawnAsteroidScene();
 
     lua["world"] = world.get();
 
-    // lua
-    lua["player"] = world->getActor<Character>(playerID);
+    lua["terrainLoader"] = &terrainLoader;
 
-    lua.do_file("assets/scripts/start.lua");
-
+    auto result = lua.do_file("assets/scripts/scenarios/"+scenario+".lua");
+    if(!result.valid()) {
+        sol::error error = result;
+        Debug::lua("exception: " + (string)error.what()); 
+    }
 }
 
 void GameApplication::debugUI(float dt) {
@@ -197,9 +172,6 @@ void GameApplication::debugUI(float dt) {
     if(input.getKeyPressed(GLFW_KEY_F1)) {
         debugUIOpen = !debugUIOpen;
     }
-
-
-    vulkan->imguiNewFrame();
 
     // do even if the debugUI isn't open :)
     DebugMenu::issuesMenu();
@@ -231,6 +203,7 @@ void GameApplication::debugUI(float dt) {
                 ImGui::Text("Body: %i Actor: %s",body,actorName.c_str());
             }
         }
+        ImGui::Text("Draw Calls: %i / %i", vulkan->renderedDrawCalls, vulkan->totalDrawCalls);
     ImGui::End();
 
     
@@ -241,7 +214,11 @@ void GameApplication::debugUI(float dt) {
             if(result.valid()) {
                 lua["print"](result);
             } else {
-                lua.do_string(consoleBuffer);
+                auto result = lua.do_string(consoleBuffer);
+                if(!result.valid()) {
+                    sol::error error = result;
+                    Debug::lua("exception: " + (string)error.what()); 
+                }
             }
 
         }
@@ -253,6 +230,14 @@ void GameApplication::debugUI(float dt) {
             ImGui::Text(line.c_str());
         }
     ImGui::End();
+
+    if(player != nullptr && world != nullptr) {
+        DebugMenu::cheatsMenu(*player,*world,registry);
+    }
+
+    assetViewer.display();
+
+    ImGui::ShowDemoWindow();
     
     if(terrain == nullptr) {
         return;
@@ -273,7 +258,8 @@ void GameApplication::debugUI(float dt) {
 
         static int currentTerrainLayer = 0;
 
-        ImGui::InputInt("Layer",&currentTerrainLayer);
+        ImGui::InputInt("Lowest Layer",&terrain->lowestLOD);
+        ImGui::InputInt("Highest Layer",&terrain->highestLOD);
 
         if(glfwGetTime() - chunkInfo.time > 0.5f) {
             currentTerrainLayer++;
@@ -327,15 +313,16 @@ void GameApplication::debugUI(float dt) {
 
     ImGui::End(); 
 
-    if(player != nullptr && world != nullptr) {
-        DebugMenu::cheatsMenu(*player,*world,registry);
-    }
-
-    assetViewer.display();
-
-    ImGui::ShowDemoWindow();
+    
 
 
+}
+
+void GameApplication::clearWorld() {
+    //terrainLoader.stop();
+    terrainLoader.clear();
+    world->clear();
+    //terrainLoader.start(world.get());
 }
 
 void GameApplication::reload() {
@@ -344,12 +331,11 @@ void GameApplication::reload() {
         std::cout << "world is null" << std::endl;
         return;
     }
-
-    auto data = save();
-    terrainLoader.stop();
-    terrainLoader.clear();
-    world->clear();
     
+    terrainLoader.stop();
+    auto data = save();
+    clearWorld();
+
     registry.clear();
     vulkan->clearBuffers();
     vulkan->clearTextures();
@@ -365,6 +351,175 @@ void GameApplication::reload() {
     terrainLoader.start(world.get());
     lua["player"] = playerID;
 
+}
+
+Character* GameApplication::handlePlayer(Camera& camera,DrawContext& drawContext) {
+    auto player = world->getActor<Character>(playerID);
+
+    if(player != nullptr) {
+        player->alwaysRender = false;
+        player->setCamera(camera,world->getInterpolationTime());
+        player->processInput(input);
+        
+
+        vec3 playerPosition = player->getPosition();
+
+        if(abs(playerPosition.x) > maxPlayerDistance || abs(playerPosition.y) > maxPlayerDistance || abs(playerPosition.z) > maxPlayerDistance) {
+            world->moveOrigin(playerPosition);
+            player->handleCamera(world.get());
+            player->updateLastCameraPosition();
+        }
+    }
+
+    return player;
+}
+
+float GameApplication::handleTimeAndGetDt() {
+    float dt = (float)glfwGetTime() - lastTime;
+    lastTime = glfwGetTime();
+    upTime += dt;
+    frametimes[currentFrameTimeIndex] = dt;
+    currentFrameTimeIndex++;
+    if(currentFrameTimeIndex >= 60) {
+        currentFrameTimeIndex = 0;
+    }
+    return dt;
+}
+
+Camera& GameApplication::handleCamera(float dt) {
+    ivec2 frameSize = window->getFrameBufferSize();
+
+    auto& camera = world->getCamera();
+
+    camera.setAspect(frameSize.x,frameSize.y);
+
+    camera.rotate(vec3(0,dt*-10,0));
+
+    return camera;
+}
+
+void GameApplication::handleTerrainLoader(Camera& camera,float dt) {
+    static float chunkDeleteTimer = 0;
+
+    chunkDeleteTimer += dt;
+    
+    if(chunkDeleteTimer > 1) {
+        chunkDeleteTimer -= 1;
+        //terrainLoader.runDeletion(10);
+    }
+
+    terrainLoader.setCameraPosition(camera.position);
+}
+
+// save and load 
+// if(input.getKeyPressed(GLFW_KEY_F6)) {
+//     std::cout << "saving" << std::endl;
+//     SaveHelper::save(save(),"save.dat");
+// }
+
+
+void GameApplication::loadFile(string path) {
+    auto dataOpt = SaveHelper::load<data_GameSave>(path);
+    if(dataOpt) {
+        playerID = Invalid_ActorID;
+        DataLoaderImpl dataLoader(registry);
+        terrainLoader.stop();
+        terrainLoader.clear();
+        load(dataOpt.value());
+        terrainLoader.start(world.get());
+    }
+}
+
+void GameApplication::loopPlaying() {
+    if(input.getKeyPressed(GLFW_KEY_ESCAPE)) {
+        pause();
+    }
+}
+
+void GameApplication::loopPaused() {
+    if(input.getKeyPressed(GLFW_KEY_ESCAPE)) {
+        play();
+    }
+    if(ImGui::Begin("Paused")) {
+        if(ImGui::Button("Resume")) {
+            play();
+        }
+
+        ImGui::InputText("File",saveFileBuffer,1024);
+
+        if(ImGui::Button("Save")) {
+            SaveHelper::save(save(),"saves/"+ (string)saveFileBuffer + ".dat");
+        }
+
+        if(ImGui::Button("Return to Title")) {
+            exitToTitleScreen();
+        }
+
+        ImGui::End();
+    }
+}
+
+void GameApplication::exitToTitleScreen() {
+    terrainLoader.stop();
+    SaveHelper::save(save(),"saves/autosave_0.dat");
+    clearWorld();
+    state = State::Menu;
+    terrainLoader.start();
+}
+
+void GameApplication::updateScenarioList() {
+    scenarios.clear();
+    string path = "assets/scripts/scenarios";
+    if(!std::filesystem::exists(path)) {
+        return;
+    }
+    for (auto file : std::filesystem::directory_iterator(path))
+    {
+        scenarios.push_back(file.path().stem().string());
+    }
+}
+
+void GameApplication::loopTitlescreen() {
+
+    if(ImGui::Begin("Super Space Miner 2000")) {
+        if(ImGui::Button("New World")) {
+
+            ImGui::OpenPopup("New World");
+            updateScenarioList();
+
+        }
+
+        if(ImGui::BeginPopup("New World")) {
+            
+            for(auto file : scenarios) {
+                if(ImGui::Selectable(file.c_str())) {
+                    clearWorld();
+                    loadScenario(file);
+                    play();
+                }
+            }
+            ImGui::EndPopup();
+        }
+
+        if(ImGui::Button("Load")) {
+            saveFiles = SaveHelper::getFiles();
+            ImGui::OpenPopup("Load");
+        }
+
+        if(ImGui::BeginPopup("Load")) {
+            
+            for(auto file : saveFiles) {
+                if(ImGui::Selectable(file.c_str())) {
+                    loadFile(file);
+                    strcpy(saveFileBuffer,file.c_str());
+                    play();
+                }
+            }
+            ImGui::EndPopup();
+        }
+
+        ImGui::End();
+    }
 }
 
 void GameApplication::loop() {
@@ -386,107 +541,89 @@ void GameApplication::loop() {
 
     ZoneScoped;
 
-    if(input.getKeyPressed(GLFW_KEY_F5)) { // work in progress
-        reload();
-    }
-    
+    vulkan->imguiNewFrame();
 
-    // save and load 
-    if(input.getKeyPressed(GLFW_KEY_F6)) {
-        std::cout << "saving" << std::endl;
-        SaveHelper::save(save(),"save.dat");
-    }
-    
-    
-    if(input.getKeyPressed(GLFW_KEY_F7)) {
-        std::cout << "loading" << std::endl;
-        auto dataOpt = SaveHelper::load<data_GameSave>("save.dat");
-        if(dataOpt) {
-            playerID = Invalid_ActorID;
-            DataLoaderImpl dataLoader(registry);
-            terrainLoader.stop();
-            terrainLoader.clear();
-            load(dataOpt.value());
-            terrainLoader.start(world.get());
+
+    // Hotkeys
+        if(input.getKeyPressed(GLFW_KEY_F5)) { // work in progress
+            reload();
         }
-    }
 
-    auto player = world->getActor<Character>(playerID);
+        
+    // Get time (return time)
+        float dt = handleTimeAndGetDt();
 
-    auto& camera = world->getCamera();
+    // camera handling (return camera)
+        auto& camera = handleCamera(dt);
 
-    ivec2 frameSize = window->getFrameBufferSize();
+    // Terrain Loader
+        handleTerrainLoader(camera,dt);
 
-    // Get time
-    float dt = (float)glfwGetTime() - lastTime;
-    lastTime = glfwGetTime();
+    // Get UI context
+        DrawContext drawContext(interface,*vulkan,input);
+        Rect screenRect = Rect(drawContext.getScreenSize());
 
-    upTime += dt;
-
-    camera.setAspect(frameSize.x,frameSize.y);
+    //Handle Player
+        auto player = handlePlayer(camera,drawContext);
     
-
-    //camera.rotate(vec3(mouseDelta.y * dt,mouseDelta.x * dt,0));
-    camera.rotate(vec3(0,dt*-10,0));
-
-    terrainLoader.setCameraPosition(camera.position);
-
-    if(player != nullptr) {
-        player->alwaysRender = false;
-        player->setCamera(camera,world->getInterpolationTime());
-        player->processInput(input);
-    }
-
-    frametimes[currentFrameTimeIndex] = dt;
-    currentFrameTimeIndex++;
-    if(currentFrameTimeIndex >= 60) {
-        currentFrameTimeIndex = 0;
-    }
-    
-    // vulkan->mainLight.direction = vulkan->mainLight.direction * glm::quat(glm::radians(vec3(0,dt*90,0)));
-
-    
-    world->frame(vulkan,dt);
-    skybox.addRenderables(*vulkan,camera); // draw before UI
-
-    DrawContext drawContext(interface,*vulkan,input);
-    Rect screenRect = Rect(drawContext.getScreenSize());
-
-    
-
-    if(player != nullptr) {
-        if(player->inMenu) 
-        {
-            window->setCursorMode(CursorMode::Normal);
+    // Handle world
+        if(state != State::Paused) {
+            world->frame(vulkan,dt);
+        } else {
+            world->frame(vulkan,0);
         }
-        else 
-        {
-            window->setCursorMode(CursorMode::Locked);
-            drawContext.disableClicks();
+        skybox.addRenderables(*vulkan,camera); // draw before UI
+
+    // Draw playerUI
+        if(player != nullptr) {
+            if(state == State::Paused) {
+                window->setCursorMode(CursorMode::Normal);
+                drawContext.disableClicks();
+            } else if(player->inMenu) 
+            {
+                window->setCursorMode(CursorMode::Normal);
+            }
+            else 
+            {
+                window->setCursorMode(CursorMode::Locked);
+                drawContext.disableClicks();
+            } 
+            if(player->widget != nullptr) player->widget->draw(drawContext,*world,*player);
         }
-        if(player->widget != nullptr) player->widget->draw(drawContext,*world,*player);
-    }
+
+        drawContext.enableClicks();
+
+    //Menus
+        switch(state) {
+            case State::Menu:
+                loopTitlescreen();
+                break;
+            case State::Paused:
+                loopPaused();
+                break;
+            case State::Playing:
+                loopPlaying();
+                break;  
+        }
+
+    // Misc
+        vulkan->mainLight.direction = glm::quat(glm::radians(vec3(0,1 * dt,0))) * vulkan->mainLight.direction;
+
+        Debug::addRenderables(*vulkan);
+
+        debugUI(dt);
     
+    // Render stuff
+        vulkan->render(camera);
+        vulkan->clearObjects();
 
-    //fpsText.draw(drawContext,vec2(0),std::to_string(1.0f/averageTime));
 
-    
-    //interface.drawRect(*vulkan,Rect(5,5,300,300),Color::white,Sprite(0),registry.getMaterial("shadow_test"));
-    
 
-    vulkan->mainLight.direction = glm::quat(glm::radians(vec3(0,1 * dt,0))) * vulkan->mainLight.direction;
+    // End Frame Cleanup
 
-    Debug::addRenderables(*vulkan);
+        Debug::clearDebugShapes();
 
-    debugUI(dt);
-    
-    // do all the end of frame code in vulkan
-    vulkan->render(camera);
-    vulkan->clearObjects();
-
-    Debug::clearDebugShapes();
-
-    input.clearInputBuffers();
+        input.clearInputBuffers();
 
     FrameMark;
     

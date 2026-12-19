@@ -1,6 +1,6 @@
 type: crafter
 craft_speed: 1.000000
-mesh: block
+mesh: workstation
 texture: workstation
 widget: furnace_widget
 category: crafting

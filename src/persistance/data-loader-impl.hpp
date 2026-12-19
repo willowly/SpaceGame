@@ -65,7 +65,7 @@ class DataLoaderImpl : public DataLoader {
                 try {
                     data_Terrain* data = cista::deserialize<data_Terrain>(entry.data);
                     auto terrain = Terrain::makeInstanceFromSave(*data,registry.getMaterial(Loader::DEFAULT_TERRAIN_MATERIAL_KEY),*this);
-                    if(loader != nullptr) {
+                    if(loader != nullptr && terrain != nullptr) {
                         loader->addTerrain(terrain->id);
                     }
                     return terrain;

@@ -6,6 +6,7 @@
 #include "api/type-info-math.hpp"
 #include "api/type-info-widget.hpp"
 #include "api/type-info-actor.hpp"
+#include "api/type-info-audio.hpp"
 
 
 namespace TypeInfoLoader {
@@ -18,6 +19,7 @@ namespace TypeInfoLoader {
         TypeInfoLoader::loadMath(registry);
         TypeInfoLoader::loadWidget(registry);
         TypeInfoLoader::loadActor(registry);
+        TypeInfoLoader::loadAudio(registry);
 
     }
 

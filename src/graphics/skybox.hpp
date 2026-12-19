@@ -110,10 +110,12 @@ class Skybox {
             Debug::warn("skybox not ready to render");
             return;
         }
-
+        
+        RenderingSettings settings;
+        settings.frustumCulling = false;
         auto mat = glm::mat4(1.0f);
         mat = glm::translate(mat,camera.position);
         mat = glm::scale(mat,vec3(10.0f));
-        vulkan.addMesh(mesh,material,mat);
+        vulkan.addMesh(mesh,material,settings,mat);
     }
 };

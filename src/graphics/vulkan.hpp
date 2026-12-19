@@ -43,6 +43,7 @@
 
 #include "camera.hpp"
 
+#include "helper/math-helper.hpp"
 
 #include "imgui/imgui.h"
 #include "imgui/backends/imgui_impl_glfw.h"
@@ -76,6 +77,9 @@ struct RenderingSettings {
     bool faceCamera = false;
     bool mainPass = true;
     bool shadowPass = true;
+    bool frustumCulling = false;
+    vec3 boundsMin = vec3(0.0f);
+    vec3 boundsMax = vec3(0.0f);
 };
  
 class Vulkan;
@@ -171,6 +175,9 @@ class Vulkan {
 
         unsigned int shadowMapSize = 10000;
         float shadowDist = 50;
+
+        int totalDrawCalls;
+        int renderedDrawCalls;
 
         Vulkan(string name,Window* window) {
             this->window = window;
@@ -332,6 +339,16 @@ class Vulkan {
         }
 
         template<typename T>
+        void addMeshInstanced(MeshBuffer& mesh,Material material,T data,RenderingSettings settings, Buffer matrixBuffer,int count) {
+
+            assert(matrixBuffer.buffer != VK_NULL_HANDLE);
+            auto renderObject = RenderObject(mesh,matrixBuffer,count,material,settings);
+            std::memcpy(&renderObject.extraData,&data,sizeof(T));
+            renderObjects.push_back(renderObject);
+
+        }
+
+        template<typename T>
         void addMesh(MeshBuffer& mesh,Material material,T data, glm::mat4 matrix = glm::mat4(1.0f),RenderingSettings settings = RenderingSettings()) {
 
             static_assert(sizeof(T) <= 48);
@@ -378,6 +395,9 @@ class Vulkan {
             if(imGuiEnabled) {
                 ImGui::Render();
             }
+
+            totalDrawCalls = 0;
+            renderedDrawCalls = 0;
            
 
             Clock clock;
@@ -693,8 +713,10 @@ class Vulkan {
             VkPipeline pipeline = createManagedPipeline<Vertex>(vertCodePath(shaderName),fragCodePath(shaderName),options);
             options.shadowPass = true;
             //options.cullMode = VK_CULL_MODE_FRONT_BIT;
-            if(options.shadowFragmentShader == "") {
-                options.shadowFragmentShader = fragCodePath(shaderName);
+
+            string shadowFragmentPath = fragCodePath(shaderName + "_shadow");
+            if(options.shadowFragmentShader == "" && FileHelper::exists(shadowFragmentPath)) {
+                options.shadowFragmentShader = shadowFragmentPath;
             }
             VkPipeline shadowPipeline = createManagedPipeline<Vertex>(vertCodePath(shaderName),options.shadowFragmentShader,options);
 
@@ -1639,10 +1661,48 @@ class Vulkan {
             RenderPassType type = {};
             VkPipeline currentPipeline = VK_NULL_HANDLE;
             VkBuffer currentMeshBuffer = VK_NULL_HANDLE;
+            Frustum frustum = {};
             RenderPassContext(RenderPassType type) : type(type) {
 
             }
         };
+
+        bool testFrustumPoint(vec3 position,const Camera& camera) {
+            vec4 viewPosition = camera.getProjectionMatrix() * camera.getViewMatrix() * glm::vec4(position, 1.0f);
+            viewPosition /= viewPosition.w;
+            if(viewPosition.x < -1.0f || viewPosition.x > 1.0f || viewPosition.y < -1.0f || viewPosition.y > 1.0f || viewPosition.z < -1.0f || viewPosition.z > 1.0f) {
+                // object is outside of the view frustum, skip rendering
+                return false;
+            }
+            return true;
+        }
+
+        bool AABBisOnOrForwardPlane(vec3 min,vec3 max,Ray plane) {
+            vec3 center = (min + max) * 0.5f;
+            vec3 extents = (max - center);
+
+            float r = extents.x * std::abs(plane.direction.x) + extents.y * std::abs(plane.direction.y) + extents.z * std::abs(plane.direction.z);
+
+            float planeDistance = glm::dot(plane.direction, plane.origin);
+
+            float distance = glm::dot(plane.direction, center) - planeDistance;
+            if(distance < -r) {
+                return false;
+            }
+            return true;
+        }
+
+        bool frustumCull(vec3 min,vec3 max,Frustum frustum) {
+
+            // if(AABBisOnOrForwardPlane(min,max,frustum.topFace)) {
+            //     return false;
+            // }
+
+            if(AABBisOnOrForwardPlane(min,max,frustum.nearFace) && AABBisOnOrForwardPlane(min,max,frustum.farFace) && AABBisOnOrForwardPlane(min,max,frustum.leftFace) && AABBisOnOrForwardPlane(min,max,frustum.rightFace) && AABBisOnOrForwardPlane(min,max,frustum.topFace) && AABBisOnOrForwardPlane(min,max,frustum.bottomFace)) {
+                return false;
+            }
+            return true;
+        }
 
         void recordRenderObject(VkCommandBuffer commandBuffer,const Camera& camera,RenderObject& renderObject,int index,RenderPassContext& context) {
             if(context.type == RenderPassType::Main && !renderObject.settings.mainPass) return;
@@ -1652,7 +1712,9 @@ class Vulkan {
                 return;
             }
 
-            MeshBuffer meshBuffer = renderObject.meshBuffer;
+            totalDrawCalls++;
+
+            MeshBuffer& meshBuffer = renderObject.meshBuffer;
             if(context.currentMeshBuffer != meshBuffer.buffer) {
                 
                 VkBuffer vertexBuffers[] = {meshBuffer.buffer};
@@ -1675,7 +1737,7 @@ class Vulkan {
                 pushConstant.frameIndex += FRAMES_IN_FLIGHT;
             }
             pushConstant.materialData = renderObject.material.data;
-            if(renderObject.instanceCount == 1) {
+            if(renderObject.matrixBuffer.buffer == VK_NULL_HANDLE) {
                 pushConstant.matrixBuffer = defaultMatrixBufferAddresses[frameIndex]+(index*sizeof(glm::mat4));
             } else {
                 VkBufferDeviceAddressInfo info = {};
@@ -1683,6 +1745,18 @@ class Vulkan {
                 info.buffer = renderObject.matrixBuffer.buffer;
                 pushConstant.matrixBuffer = vkGetBufferDeviceAddress(device,&info);
             }
+
+            if(renderObject.settings.frustumCulling) {
+                vec3 min = renderObject.settings.boundsMin;
+                vec3 max = renderObject.settings.boundsMax;
+                if(frustumCull(min, max, context.frustum)) {
+                    return;
+                }
+            }
+
+            renderedDrawCalls++;
+
+
             // if(renderObject.settings.faceCamera) {
             //     pushConstant.matrix *= glm::toMat4(camera.rotation);
             // }
@@ -1734,6 +1808,8 @@ class Vulkan {
             // vkCmdSetLineWidth(commandBuffer,5.0f); sadly doesn't exist on mac so theres no point adding support now lol
 
             RenderPassContext context(RenderPassType::Main);
+
+            context.frustum = camera.getFrustum();
 
             int i = 0;
             for (auto& renderObject : renderObjects)
@@ -2337,8 +2413,8 @@ class Vulkan {
             memoryBarrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
             memoryBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
             memoryBarrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-            memoryBarrier.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT | VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT;
-            memoryBarrier.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT;
+            memoryBarrier.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT | VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT;
+            memoryBarrier.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT | VK_ACCESS_2_SHADER_READ_BIT;
 
             std::array<VkMemoryBarrier2,1> array = {memoryBarrier};
 

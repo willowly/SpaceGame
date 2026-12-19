@@ -61,6 +61,10 @@ class ItemActor : public Actor {
         void step(World* world,float dt) override {
             updateLastTransform();
             body.applyGravity(world,position,dt);
+
+            if(stack.isEmpty()) {
+                destroy(world);
+            }
         }
 
         vec3 getVelocity() override {
@@ -99,7 +103,7 @@ class ItemActor : public Actor {
         }
 
         void addRenderables(Vulkan* vulkan,float dt,float interpolation) override {
-            assert(stack.item != nullptr);
+            if(stack.isEmpty()) return;
             stack.item->addRenderables(vulkan,stack,getInterpolatedPosition(interpolation),getInterpolatedRotation(interpolation));
         }
 

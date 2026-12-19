@@ -1,3 +1,4 @@
+#pragma once
 #include "cista.h"
 #include <string>
 #include <optional>
@@ -5,9 +6,25 @@
 using std::string;
 
 namespace SaveHelper {
+
+
+    inline std::vector<string> getFiles() {
+        string path = "saves";
+        std::vector<string> files;
+        if(!std::filesystem::exists(path)) {
+            return files;
+        }
+        for (auto file : std::filesystem::directory_iterator(path))
+        {
+            files.push_back(file.path().string());
+        }
+
+        return files;
+        
+    }
     
     template<typename T>
-    void save(T obj,string path) {
+    inline void save(T obj,string path) {
 
 
         std::vector<unsigned char> buf;
@@ -19,7 +36,7 @@ namespace SaveHelper {
     }
 
     template<typename T>
-    std::optional<T> load(string path) {
+    inline std::optional<T> load(string path) {
         namespace data = cista::raw;
         
 

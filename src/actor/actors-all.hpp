@@ -5,3 +5,4 @@
 #include "terrain.hpp"
 #include "particle-system-actor.hpp"
 #include "item-actor.hpp"
+#include "prop-actor.hpp"

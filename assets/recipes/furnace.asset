@@ -3,7 +3,7 @@ category: crafting
 time: 3.000000
 ingredients: 
   0: 
-    item: sand
+    item: stone
     amount: 10
 result: 
   item: furnace

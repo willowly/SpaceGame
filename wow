@@ -1,0 +1,29 @@
+player widget:
+    hud:
+        panel
+            item slot (binding: slot 0)
+            item slot (binding: slot 1)
+            item slot (binding: slot 2)
+            item slot (binding: slot 3)
+            item slot (binding: slot 4)
+            item slot (binding: slot 5)
+            item slot (binding: slot 6)
+            item slot (binding: slot 7)
+            item slot (binding: slot 8)
+            item slot selector?
+    inventory:
+        panel
+            text (binding: weight/maxWeight)
+            progress bar (binding: weight/maxWeight)
+            inventory (binding: inventory)
+
+    info panel:
+
+
+
+player info:
+    
+
+    
+
+    

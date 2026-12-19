@@ -8,13 +8,14 @@ ground_decelleration: 20.000000
 air_acceleration: 3.000000
 jump_force: 3.000000
 craft_speed: 1.000000
+max_weight: 50
 rotation_speed: 90.000000
 rotation_acceleration: 5.000000
 item_drop_distance: 4.000000
 third_person_camera_offset: 
   x: 1.000000
   y: 2.000000
-  z: 10.000000
+  z: 30.000000
 third_person_camera_rot: 
   x: 0.000000
   y: 0.000000
@@ -40,3 +41,6 @@ selector_model:
     w: 1.000000
   scale: 1.000000
 widget: player_widget
+sfx_footstep: stepdirt
+footstep_rate: 3.000000
+name: player

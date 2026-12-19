@@ -47,6 +47,7 @@ namespace TypeInfoLoader {
         place->addConstProperty("place_animation_rotation",&PlaceBlockTool::placeAnimationRotation);
         place->addConstProperty("place_animation_time",&PlaceBlockTool::placeAnimationTime);
         place->addConstProperty("block",&PlaceBlockTool::block);
+        place->addConstProperty("sfx_place",&PlaceBlockTool::sfx_place);
 
         TypeInfo* hammer = registry.addTypeInfo<HammerTool>("hammer_tool");
         hammer->setParent(tool);
@@ -59,6 +60,9 @@ namespace TypeInfoLoader {
         pickaxe->addConstProperty("mine_radius",&PickaxeTool::mineRadius);
         pickaxe->addConstProperty("mine_amount",&PickaxeTool::mineAmount);
         pickaxe->addConstProperty("reach",&PickaxeTool::reach);
+        pickaxe->addConstProperty("breakEffect",&PickaxeTool::breakEffect);
+        pickaxe->addConstProperty("sfx_dig",&PickaxeTool::sfx_dig);
+        pickaxe->addConstProperty("sfx_swing",&PickaxeTool::sfx_swing);
 
         pickaxe->addConstProperty("anticipation_time",&PickaxeTool::anticipationTime);
         pickaxe->addConstProperty("cooldown_time",&PickaxeTool::cooldownTime);

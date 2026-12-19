@@ -1,5 +1,10 @@
 #include "file-helper.hpp"
 
+
+bool FileHelper::exists(string path) {
+    return std::filesystem::exists(path);
+}
+
 std::vector<char> FileHelper::readBinary(string path) {
     std::ifstream file(path, std::ios::ate | std::ios::binary); //ate is for starting at the end
 

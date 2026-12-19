@@ -11,15 +11,31 @@
 #include <iostream>
 #include <print>
 
+#include "soloud.h"
+#include "soloud_wav.h"
+#include "audio/audio-engine.hpp"
+
+#include <thread>
 //#pragma comment(linker, "/SUBSYSTEM:windows /ENTRY:mainCRTStartup")
 
 using std::string;
 int main() {
 
+    
+
+    // engine.loadAudioFile()
+
     try {
 
         GameApplication app;
         
+        // AudioEngine engine;
+
+        // AudioClip clip;
+
+        // engine.loadAudioFile("assets/sounds/stepstone_1.wav",clip);
+
+        // engine.playAudioClip(&clip);
 
         app.run();
 

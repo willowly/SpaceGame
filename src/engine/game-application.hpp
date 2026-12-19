@@ -46,6 +46,9 @@
 #include "interface/debug/asset-menu.hpp"
 #include "interface/debug/issues-menu.hpp"
 
+#include "soloud/include/soloud.h"
+#include "soloud/include/soloud_wav.h"
+
 JPH_SUPPRESS_WARNINGS
 
 using std::string;
@@ -77,6 +80,12 @@ class GameApplication {
 
         }
 
+        enum class State {
+            Menu,
+            Playing,
+            Paused
+        } state = State::Menu;
+
         ~GameApplication() {
             
             delete vulkan;
@@ -88,6 +97,8 @@ class GameApplication {
         void run() {
 
             setup();
+
+            //loadScene();
 
             terrainLoader.start(world.get());
             
@@ -135,9 +146,17 @@ class GameApplication {
 
         TerrainLoader terrainLoader;
 
-        Terrain* terrain;
+        Terrain* terrain = {};
+
+        AudioEngine audioEngine;
+
+        // AudioClip footStepClip;
+
+        AudioEvent* footstepEvent; // One wave f i l 
 
         float upTime = 0;
+
+        float maxPlayerDistance = 5000; //the max distance the player can move before the origin gets shifted over
 
 
         Material terrainMaterial = Material::none;
@@ -155,11 +174,18 @@ class GameApplication {
         char consoleBuffer[1024] = ""; //temp
 
 
+        char saveFileBuffer[1024] = ""; //temp
+
+
         // debug menu
         DebugMenu::AssetViewer assetViewer;
 
 
         DebugChunkInfo chunkInfo;
+
+        std::vector<string> saveFiles;
+
+        std::vector<string> scenarios;
         
 
         float lastTime = 0; //tells how long its been since the last update
@@ -227,13 +253,58 @@ class GameApplication {
 
         void spawnPlanetScene();
 
+        void spawnAsteroidScene();
+
+        void spawnTestScene();
+
+        void clearWorld();
+
         void setup();
+
+        void loadScenario(string scenario);
 
         void debugUI(float dt);
 
         void reload();
 
+        void exitToTitleScreen();
+
         void loop();
+
+        void loopPlaying();
+
+        void loopPaused();
+
+        void loopTitlescreen();
+
+        void updateScenarioList();
+
+        Character* handlePlayer(Camera& camera,DrawContext& context);
+
+        float handleTimeAndGetDt();
+
+        void pause() {
+            state = State::Paused;
+        }
+
+        void play() {
+            state = State::Playing;
+        }
+
+        void quit() {
+            state = State::Menu;
+        }
+
+        Camera& handleCamera(float dt);
+
+        void handleTerrainLoader(Camera& camera,float dt);
+
+        void loadClip(string name,string path) {
+            auto clipPtr = registry.addAny(name,AudioClip());
+            clipPtr->loadFile(path);
+        }
+
+        void loadFile(string path);
 
         data_GameSave save();
 

@@ -1,0 +1,8 @@
+type: oxygen_generator
+texture: oxygen_generator
+max_charge: 5.000000
+max_oxygen: 100.000000
+power_use: 5.000000
+generation_speed: 2.000000
+default_drop: oxygen_generator
+solid: 0

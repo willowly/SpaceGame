@@ -1,0 +1,6 @@
+type: terrain_type
+item: coal_ore
+texture: coal_ore
+dropChance: 0.200000
+effect: 
+name: coal_ore

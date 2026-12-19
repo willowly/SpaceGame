@@ -21,13 +21,21 @@ class InventoryWidget : public Widget {
 
         TextWidget* tooltipTextTitle;
 
-        void draw(DrawContext context,Rect rect,Character& user,IInventory& inventory) {
+        void draw(DrawContext context,Rect rect,Character& user,IInventory& inventory,float weightOverride = -1,float maxWeightOverride = -1) {
 
             if(itemSlot == nullptr) {
                 Debug::warn("item slot is null (inventory widget)");
             }
 
             Rect screen = context.getScreenSize();
+
+            if(weightOverride < 0) {
+                weightOverride = inventory.getTotalWeight();
+            }
+
+            if(maxWeightOverride < 0) {
+                maxWeightOverride = inventory.maxWeight;
+            }
 
             //interface.drawRect(vulkan,glm::vec2(0,-3),glm::vec2(101,12),glm::vec2(0.5,1),vec2(0.5,1),Color(0.5,0.5,0.5),solidTexture);
             
@@ -36,10 +44,10 @@ class InventoryWidget : public Widget {
             
             ItemSlotInteractOptions interactOptions;
             
-            if(inventory.maxWeight == 0) {
-                tooltipTextTitle->draw(context,mainPanel.topLeft() + vec2(margin),std::format("{:0}",inventory.getTotalWeight()));
+            if(maxWeightOverride == 0) {
+                tooltipTextTitle->draw(context,mainPanel.topLeft() + vec2(margin),std::format("{:0}",weightOverride));
             } else {
-                tooltipTextTitle->draw(context,mainPanel.topLeft() + vec2(margin),std::format("{:0}/{:0}",inventory.getTotalWeight(),inventory.maxWeight));
+                tooltipTextTitle->draw(context,mainPanel.topLeft() + vec2(margin),std::format("{:0}/{:0}",weightOverride,maxWeightOverride));
                 interactOptions.spaceLeft = inventory.getSpaceLeft();
             }
 

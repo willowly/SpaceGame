@@ -15,7 +15,7 @@ layout(location = 3) out vec4 outOreBlend;
 layout(location = 4) out vec4 outLightSpacePosition;
 layout(location = 5) out vec4 outViewPosition;
 
-#include "push_constant.hlsl"
+#include "dither_push_constant.hlsl"
 
 #include "shadow_maps.hlsl"
 

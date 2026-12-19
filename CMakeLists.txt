@@ -66,11 +66,20 @@ include_directories(${FREETYPE_INCLUDE_DIR})
 
 
 include_directories("include/steam")
+include_directories("include/soloud/include")
 
 add_library(STB "include/stb_image.cpp")
 # fucking glob wont work kms
 add_library(Lua "include/lua/src/lapi.c" "include/lua/src/lauxlib.c" "include/lua/src/lbaselib.c" "include/lua/src/lcode.c" "include/lua/src/lcorolib.c" "include/lua/src/lctype.c" "include/lua/src/ldblib.c" "include/lua/src/ldebug.c" "include/lua/src/ldo.c" "include/lua/src/ldump.c" "include/lua/src/lfunc.c" "include/lua/src/lgc.c" "include/lua/src/linit.c" "include/lua/src/liolib.c" "include/lua/src/llex.c" "include/lua/src/lmathlib.c" "include/lua/src/lmem.c" "include/lua/src/loadlib.c" "include/lua/src/lobject.c" "include/lua/src/lopcodes.c" "include/lua/src/loslib.c" "include/lua/src/lparser.c" "include/lua/src/lstate.c" "include/lua/src/lstring.c" "include/lua/src/lstrlib.c" "include/lua/src/ltable.c" "include/lua/src/ltablib.c" "include/lua/src/ltm.c" "include/lua/src/lua.c" "include/lua/src/luac.c" "include/lua/src/lundump.c" "include/lua/src/lutf8lib.c" "include/lua/src/lvm.c" "include/lua/src/lzio.c")
 target_include_directories(Lua SYSTEM PUBLIC "include/lua/src")
+
+
+add_library(SoLoud  "include/soloud/src/core/soloud_audiosource.cpp" "include/soloud/src/core/soloud_bus.cpp" "include/soloud/src/core/soloud_core_3d.cpp" "include/soloud/src/core/soloud_core_basicops.cpp" "include/soloud/src/core/soloud_core_faderops.cpp" "include/soloud/src/core/soloud_core_filterops.cpp" "include/soloud/src/core/soloud_core_getters.cpp" "include/soloud/src/core/soloud_core_setters.cpp" "include/soloud/src/core/soloud_core_voicegroup.cpp" "include/soloud/src/core/soloud_core_voiceops.cpp" "include/soloud/src/core/soloud_fader.cpp" "include/soloud/src/core/soloud_fft_lut.cpp" "include/soloud/src/core/soloud_fft.cpp" "include/soloud/src/core/soloud_file.cpp" "include/soloud/src/core/soloud_filter.cpp" "include/soloud/src/core/soloud_misc.cpp" "include/soloud/src/core/soloud_queue.cpp" "include/soloud/src/core/soloud_thread.cpp" "include/soloud/src/core/soloud.cpp" "include/soloud/src/backend/miniaudio/soloud_miniaudio.cpp" "include/soloud/src/audiosource/wav/dr_impl.cpp" "include/soloud/src/audiosource/wav/soloud_wav.cpp" "include/soloud/src/audiosource/wav/soloud_wavstream.cpp" "include/soloud/src/audiosource/wav/stb_vorbis.c"
+)
+target_include_directories(SoLoud SYSTEM PUBLIC "include/soloud/src")
+target_include_directories(SoLoud SYSTEM PUBLIC "include/soloud/include")
+
+target_compile_definitions(SoLoud PUBLIC WITH_MINIAUDIO)
 
 option(TRACY_ENABLE "" ON)
 option(TRACY_ON_DEMAND "" ON)
@@ -157,7 +166,7 @@ include/imgui/backends/imgui_impl_glfw.cpp
 # add_library(SteamNetworking "lib/macos/libGameNetworkingSockets.dylib")
 # endif()
 
-list(APPEND LINKED_LIBRARIES Lua glfw STB Vulkan::Headers Jolt TracyClient)
+list(APPEND LINKED_LIBRARIES Lua glfw STB Vulkan::Headers Jolt TracyClient SoLoud)
 if(OSX)
 list(APPEND LINKED_LIBRARIES ${COCOA_LIBRARY} ${IOKIT_LIBRARY})
 endif(OSX)
@@ -228,7 +237,7 @@ endif(APPLE)
 # )
 # add_dependencies(SpaceGame Assets)
 
-macro(compile_shader shader_path)
+macro(compile_shader_frag shader_path) 
     add_custom_command(
         OUTPUT "${OUTPUT_DIR}/shaders/compiled/${shader_path}_frag.spv"
         COMMAND glslc "${CMAKE_CURRENT_LIST_DIR}/assets/shaders/${shader_path}.frag" -o "${OUTPUT_DIR}/shaders/compiled/${shader_path}_frag.spv" -g
@@ -236,6 +245,9 @@ macro(compile_shader shader_path)
     )
     list(APPEND SHADER_OUTPUTS "${OUTPUT_DIR}/shaders/compiled/${shader_path}_frag.spv")
     list(APPEND SHADER_SOURCES "${CMAKE_CURRENT_LIST_DIR}/assets/shaders/${shader_path}.frag")
+endmacro()
+
+macro(compile_shader_vert shader_path) 
     add_custom_command(
         OUTPUT "${OUTPUT_DIR}/shaders/compiled/${shader_path}_vert.spv"
         COMMAND glslc "${CMAKE_CURRENT_LIST_DIR}/assets/shaders/${shader_path}.vert" -o "${OUTPUT_DIR}/shaders/compiled/${shader_path}_vert.spv" -g
@@ -243,6 +255,16 @@ macro(compile_shader shader_path)
     )
     list(APPEND SHADER_OUTPUTS "${OUTPUT_DIR}/shaders/compiled/${shader_path}_vert.spv")
     list(APPEND SHADER_SOURCES "${CMAKE_CURRENT_LIST_DIR}/assets/shaders/${shader_path}.vert")
+endmacro()
+
+macro(compile_shader shader_path)
+    compile_shader_frag(${shader_path})
+     compile_shader_vert(${shader_path})
+
+     if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/assets/shaders/${shader_path}_shadow.frag")
+        compile_shader_frag(${shader_path}_shadow)
+     endif()
+    
 endmacro()
 
 macro(compile_shader_compute shader_path)
@@ -260,7 +282,9 @@ message("output dir: ${OUTPUT_DIR}")
 
 compile_shader("lit")
 compile_shader("unlit")
+compile_shader("lit_dither")
 compile_shader("terrain")
+compile_shader_frag("terrain_shadow")
 compile_shader("terrain-debug")
 compile_shader("ui")
 compile_shader("debug")

@@ -302,6 +302,7 @@ class Debug {
 
             RenderingSettings settings;
             settings.shadowPass = false;
+            settings.frustumCulling = false;
 
             for (auto& p : instance.pointsToDraw)
             {

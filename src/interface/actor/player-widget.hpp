@@ -9,6 +9,7 @@
 #include "interface/actor/toolbar-widget.hpp"
 #include "interface/tooltip-widget.hpp"
 #include "interface/recipe-slot-widget.hpp"
+#include "interface/progress-bar-widget.hpp"
 
 //currently the root widget of everything at this point
 class PlayerWidget : public ActorWidget<Character> {
@@ -24,6 +25,9 @@ class PlayerWidget : public ActorWidget<Character> {
         TextWidget* speedText = {};
         vec2 cursorSlotSize = vec2(60,60);
         TooltipWidget* tooltipWidget = {};
+
+        ProgressBarWidget oxygenBar;
+        ProgressBarWidget inventoryBar;
         
         float cursorRectLength = 15;
         float cursorRectWidth = 3;
@@ -62,7 +66,7 @@ class PlayerWidget : public ActorWidget<Character> {
                 characterPanel(context,player);
             }
             Rect inventoryPanel = Rect::anchored(Rect::withPivot(vec2(-3,0),inventorySize,vec2(1,0.5f)),context.getScreenSize(),vec2(0.5,0.5));
-            inventoryWidget->draw(context,inventoryPanel,player,player.inventory);
+            inventoryWidget->draw(context,inventoryPanel,player,player.inventory,player.getTotalWeight(),player.maxWeight);
 
             
         }
@@ -83,6 +87,15 @@ class PlayerWidget : public ActorWidget<Character> {
         Rect screen = context.getScreenSize();
         float speed = glm::length(player.getVelocity());
         speedText->draw(context,vec2(screen.size.x*0.5f,screen.size.y-200),std::format("{0:.2f}",speed));
+        speedText->draw(context,vec2(screen.size.x*0.5f+200,screen.size.y-200),std::format("{0:.2f}",player.moveSpeed));
+
+        // oxygen bar
+
+        oxygenBar.draw(context,player.oxygen/player.maxOxygen);
+
+        speedText->draw(context,vec2(screen.size.x*0.5f-200,screen.size.y-200),std::format("{}",std::round(player.oxygen)));
+
+        inventoryBar.draw(context,player.getTotalWeight()/player.maxWeight);
 
         context.drawRect(Rect::anchored(Rect::centered(vec2(cursorRectLength,cursorRectWidth)),screen,vec2(0.5,0.5)),cursorRectSprite);
         context.drawRect(Rect::anchored(Rect::centered(vec2(cursorRectWidth,cursorRectLength)),screen,vec2(0.5,0.5)),cursorRectSprite);

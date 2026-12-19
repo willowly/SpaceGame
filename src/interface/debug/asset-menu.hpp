@@ -93,12 +93,13 @@ namespace DebugMenu {
             loadCachedObjectMap("widget",registry->getObjects<Widget>());
 
             loadCachedAnyMap("font",registry->getAnys<Font>());
+            loadCachedAnyMap("audio_event",registry->getAnys<AudioEvent>());
             // loadCachedObjectMap("item_slot_widget",registry->getObjects<ItemSlotWidget>());
             // loadCachedObjectMap("furnace_widget",registry->getObjects<FurnaceWidget>());
             // loadCachedObjectMap("toolbar_widget",registry->getObjects<ToolbarWidget>());
             // loadCachedObjectMap("inventory_widget",registry->getObjects<InventoryWidget>());
             // loadCachedObjectMap("player_widget",registry->getObjects<PlayerWidget>());
-            //loadCachedObjectMap("actor",registry->getActors());
+            loadCachedObjectMap("actor",registry->getActors());
             
         }
 
@@ -114,12 +115,17 @@ namespace DebugMenu {
                 cachedObjectMaps[typeName][pair.first] = pair.second;
             }
         }
-
+        
         MetaData& getMetaData(Object* obj) {
             assert(obj != nullptr);
             auto& map = metaDataMaps[obj->getTypeName()];
             return map[obj->name];
         }
+
+        // MetaData& getMetaData(std::any obj) {
+        //     auto& map = metaDataMaps[obj->getTypeName()];
+        //     return map[obj->name];
+        // }
         
         template<typename T,typename Iterable>
         void tab(string name,Iterable map) {
@@ -150,7 +156,7 @@ namespace DebugMenu {
                         name += " (unsaved)";
                         ImGui::PushStyleColor(ImGuiCol_Text,ImVec4(1,1,0,1));
                     }
-                    if(ImGui::Selectable(name.c_str(),selectedObject)) {
+                    if(ImGui::Selectable(name.c_str(),&isSelected)) {
                         selectedObject = obj;
                     }
                     if(unsaved) {
@@ -194,6 +200,7 @@ namespace DebugMenu {
                     ImGui::PushID(name.c_str());
                     if(ImGui::Selectable(name.c_str(),false)) {
                         anyObjects[name].value = value;
+                        anyObjects[name].name = name;
                         anyObjects[name].typeInfo = typeInfo;
                         selectedObject = &anyObjects[name];
                     }
@@ -225,18 +232,20 @@ namespace DebugMenu {
             ImGui::Image(id,ImVec2(width,height),uv0,uv1);
         }
 
-        
-        void saveAsset(Object* obj,TypeInfo* info) {
+        template<typename T>
+        bool saveAsset(T obj,string name,TypeInfo* info) {
             string path = "..\\..\\assets";
             if(std::filesystem::exists(path)) {
                 string folder = info->getFolderName();
-                std::ofstream file(path + "\\" + folder + "\\" + obj->name + ".asset"); 
+                std::ofstream file(path + "\\" + folder + "\\" + name + ".asset"); 
                 serializer.serialize(obj,info,file,0,true);
-                getMetaData(obj).unsaved = false;
+                //getMetaData(obj).unsaved = false;
+                return true;
                 file.close();
             } else {
                 Debug::warn("couldn't find assets path");
             }
+            return false;
         }
         
         void objectInspector(Object* obj) {
@@ -247,19 +256,30 @@ namespace DebugMenu {
                 return;
             }
 
-            
 
             if(obj->getTypeName() == "any_obj") {
                 AnyObject* anyObj = dynamic_cast<AnyObject*>(obj);
+                if(anyObj->typeInfo != nullptr) {
+                    if(ImGui::Button("Save")) {
+                        if(saveAsset(anyObj->value,anyObj->name,anyObj->typeInfo)) {
+                            getMetaData(obj).unsaved = false;
+                        }
+                        
+                    }
+                }
                 anyInspector(anyObj);
                 return;
             }
+            
+
             auto typeInfo = registry->getTypeInfo(obj->getTypeName());
             if(typeInfo == nullptr) {
                 ImGui::Text("Type Info is null (%s)",obj->getTypeName().c_str());
             } else {
                 if(ImGui::Button("Save")) {
-                    saveAsset(obj,typeInfo);
+                    if(saveAsset(obj,obj->name,typeInfo)) {
+                        getMetaData(obj).unsaved = false;
+                    }
                 }
                 bool changed = false;
                 displayProperties(obj,typeInfo,changed);
@@ -493,7 +513,12 @@ namespace DebugMenu {
                     changed = true;
                 }
             } else {
-                cacheWidgetObjectMap(propertyTypeName);
+                if(cachedObjectMaps.contains(propertyType->getRootName())) {
+                    if(selectorPopup("ObjectRefPopup",cachedObjectMaps[propertyType->getRootName()],refName,ref)) {
+                        property->set(obj,ref);
+                        changed = true;
+                    }
+                }
             }
             ImGui::PopID();
         }
@@ -504,8 +529,8 @@ namespace DebugMenu {
             auto ref = property->get(obj);
             string typeName = "null";
             string refName = "null";
+            typeName = registry->getTypeName(property->typeIdNameNonPointer());
             if(ptr != nullptr) {
-                typeName = registry->getTypeName(property->typeIdNameNonPointer());
                 refName = registry->getPointerName(property->typeIdNameNonPointer(),ptr);
             }
             ImGui::PushID(label);
@@ -765,20 +790,30 @@ namespace DebugMenu {
                 return;
             }
 
-            auto uniquePtrObj = info->constructorFunction();
+            auto constructedVariant = info->constructorFunction();
 
-            auto rawTypedPtr = dynamic_cast<T*>(uniquePtrObj.get());
-            uniquePtrObj.release();
+            if constexpr(std::is_convertible_v<T*,Object*>) {
 
-            auto uniqueTypedPtr = std::unique_ptr<T>(rawTypedPtr);
+                assert(constructedVariant.index() == 0);
 
-            if(uniqueTypedPtr == nullptr) {
-                return;
+                auto uniquePtrObj = std::move(std::get<std::unique_ptr<Object>>(constructedVariant));
+                auto rawTypedPtr = dynamic_cast<T*>(uniquePtrObj.get());
+                uniquePtrObj.release();
+
+                auto uniqueTypedPtr = std::unique_ptr<T>(rawTypedPtr);
+
+                if(uniqueTypedPtr == nullptr) {
+                    return;
+                }
+
+                
+                auto ptr = registry->addObject<T>(name,std::move(uniqueTypedPtr));
+                getMetaData(ptr).unsaved = true;
+            } else {
+                Debug::warn("new any not implemented");
             }
 
-            
-            auto ptr = registry->addObject<T>(name,std::move(uniqueTypedPtr));
-            getMetaData(ptr).unsaved = true;
+           
         }
 
         void newObjectButton(string name) {
@@ -985,15 +1020,11 @@ namespace DebugMenu {
                 tab<TextureID>("Textures",registry->getTextures());
                 tab<Mesh<Vertex>>("Models",registry->getModels());
                 tab<Widget>("Widgets",registry->getObjects<Widget>());
-                // if(ImGui::BeginTabItem("Widgets")) {
 
-                //     auto widgetTypeInfo = registry->getTypeInfo<Widget>();
-                //     for (auto widgetTypeInfo :  widgetTypeInfo->derived)
-                //     {
-                //         widgetSection(widgetTypeInfo);
-                //     }
-                //     ImGui::EndTabItem();
-                // }
+                if(ImGui::BeginTabItem("Audio")) {
+                    anySection<AudioEvent>("Events");
+                    ImGui::EndTabItem();
+                }
 
                 if(ImGui::BeginTabItem("Terrain")) {
 

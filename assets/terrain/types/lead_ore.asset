@@ -1,0 +1,6 @@
+type: terrain_type
+item: lead_ore
+texture: lead_ore
+dropChance: 0.200000
+effect: 
+name: lead_ore

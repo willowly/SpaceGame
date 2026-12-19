@@ -7,3 +7,4 @@ data:
     z: 1.000000
     w: 1.000000
 shader: lit
+options: 

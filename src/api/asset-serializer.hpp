@@ -229,6 +229,12 @@ class AssetSerializer {
             return;
         }
 
+        if(typeInfo->getParent() == registry->getTypeInfo("actor")) {
+            Object* widget = registry->getPtr<Actor>(node.getValue()); //yeah I hate it too
+            property->set(obj,widget);
+            return;
+        }
+
         if(typeName == "item") {
             property->set(obj,registry->getItem(node.getValue()));
             return;
@@ -342,7 +348,8 @@ class AssetSerializer {
             Debug::warn("Couldn't deserialize properties, typeinfo null");
             return;
         }
-            
+
+        
         for(auto& property : info->getProperties()) {
             if(map.contains(property->name)) {
                 deserializeProperty(obj,property.get(),map[property->name]);
@@ -351,6 +358,7 @@ class AssetSerializer {
         if(info->getParent() != nullptr) {
             deserializeProperties(obj,info->getParent(),map);
         }
+        
 
     }
     template<typename T>
@@ -401,7 +409,7 @@ class AssetSerializer {
         return typeInfo;
     }
 
-    template<typename T>
+        template<typename T>
         std::unique_ptr<T> deserializeStub(ifstream& file,TypeInfo* typeInfo,std::map<string,SerializationNode>& map) {
 
             assert(registry != nullptr);
@@ -416,7 +424,11 @@ class AssetSerializer {
             //     Debug::warn("Couldn't deserialize file, no object constructor");
             // }
 
-            auto uniquePtrObj = typeInfo->constructorFunction();
+            auto constructedVariant = typeInfo->constructorFunction();
+            
+            assert(constructedVariant.index() == 0);
+
+            auto uniquePtrObj =  std::move(std::get<std::unique_ptr<Object>>(constructedVariant));
 
             auto rawTypedPtr = dynamic_cast<T*>(uniquePtrObj.get());
             uniquePtrObj.release();
@@ -428,6 +440,31 @@ class AssetSerializer {
             }
 
             return uniqueTypedPtr;
+
+        }
+
+        template<typename T>
+        T deserializeStubAny(ifstream& file,TypeInfo* typeInfo,std::map<string,SerializationNode>& map) {
+
+            assert(registry != nullptr);
+            assert(vulkan != nullptr);
+
+            if(typeInfo == nullptr) {
+                throw std::runtime_error("any object type info is null");
+                // we could avoid this with an optional :shrug:
+            }
+
+            // if(std::empty(typeInfo->constructorFunction)) {
+            //     Debug::warn("Couldn't deserialize file, no object constructor");
+            // }
+
+            auto constructedVariant = typeInfo->constructorFunction();
+            
+            assert(constructedVariant.index() == 1);
+
+            auto anyObj = std::get<std::any>(constructedVariant);
+
+            return std::any_cast<T>(anyObj);
 
         }
 
@@ -494,6 +531,24 @@ class AssetSerializer {
             }
 
             return deserializeStub<T>(file,typeInfo,map);
+
+        }
+
+        template<typename T>
+        T deserializeStubAny(ifstream& file) {
+
+            assert(registry != nullptr);
+            assert(vulkan != nullptr);
+
+            auto map = getNodeMap(file);
+
+            TypeInfo* typeInfo = getTypeInfo(map);
+
+            if(typeInfo == nullptr) {
+                throw std::runtime_error("no type info for any object");
+            }
+
+            return deserializeStubAny<T>(file,typeInfo,map);
 
         }
 

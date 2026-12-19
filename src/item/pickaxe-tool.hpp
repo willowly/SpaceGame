@@ -2,6 +2,8 @@
 #include "actor/terrain.hpp"
 #include "helper/anim.hpp"
 #include "actor/particle-system-actor.hpp"
+
+#include "audio/audio-engine.hpp"
 #include "math.h"
 #pragma once
 
@@ -39,13 +41,17 @@ class PickaxeTool : public Tool {
 
         const int DAMAGE_VAR = 0;
 
-        ParticleEffectActor* testEffect = nullptr;
+        AudioEvent* sfx_swing = {};
+        AudioEvent* sfx_dig = {};
+
+        ParticleEffectActor* breakEffect = {};
 
         void pickaxe(World* world,Character& user,ItemStack& stack,Ray ray) {
             
             int damage = stack.storage.getInt(DAMAGE_VAR,0);
             auto hitOpt = world->raycast(ray,reach,LayerMask::excludes({Layers::PLAYER,Layers::ITEM}));
 
+            world->playAudioEvent(sfx_swing);
 
             if(hitOpt) {
                 auto hit = hitOpt.value();
@@ -55,17 +61,19 @@ class PickaxeTool : public Tool {
                     vec3 placePointLocal = construction->inverseTransformPoint(placePointWorld);
                     ivec3 placePointLocalInt = glm::round(placePointLocal);
                     construction->breakBlock(world,placePointLocalInt);
+                    world->playAudioEvent(sfx_dig);
                     user.shake.startShake();
                     damage++;
                 }
                 Terrain* terrain = dynamic_cast<Terrain*>(hit.actor);
                 if(terrain != nullptr) {
                     terrain->terraformSphere(world,hit.point,mineRadius,-mineAmount);
-
-                    if(testEffect != nullptr) {
-                        world->spawn(ParticleEffectActor::makeInstance(testEffect,hit.point)); //hmm
+                    
+                    if(breakEffect) {
+                        world->spawn(ParticleEffectActor::makeInstance(breakEffect,hit.point)); //hmm
                     }
 
+                    world->playAudioEvent(sfx_dig);
                     user.shake.startShake();
     
                     damage++;

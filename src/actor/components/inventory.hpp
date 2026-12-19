@@ -17,15 +17,15 @@ class IInventory {
 
         float maxWeight = 0; // 0 disables max weight
 
-        ItemStack getFirstItem() {
+        ItemStack* getFirstItem() {
             for (size_t i = 0; i < size(); i++)
             {
                 auto& stack = at(i);
                 if(stack.item != nullptr && stack.amount > 0) {
-                    return stack;
+                    return &stack;
                 }
             }
-            return {};
+            return nullptr;
         }
 
         std::vector<ItemStack*> getItems() {

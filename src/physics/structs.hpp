@@ -6,13 +6,14 @@
 
 #include <optional>
 #include <iostream>
-#include "engine/debug.hpp"
 #include "helper/math-helper.hpp"
 
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Body/Body.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Body/BodyFilter.h>
+
+#include "ray.hpp"
 
 class Actor;
 
@@ -23,12 +24,6 @@ struct SimpleRaycastHit {
     vec3 normal = {};
     float distance;
     SimpleRaycastHit(vec3 point,vec3 normal,float distance) : point(point),normal(normal),distance(distance) { }
-};
-
-struct Ray {
-    vec3 origin = {};
-    vec3 direction = {};
-    Ray(vec3 origin,vec3 direction) : origin(origin), direction(direction) { }
 };
 
 class RaycastSettings {

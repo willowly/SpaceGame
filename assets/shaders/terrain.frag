@@ -16,7 +16,7 @@ layout(binding = 1) uniform sampler2D texSampler[];
 
 #include "lit_material_data.hlsl"
 
-#include "terrain_push_constant.hlsl"
+#include "dither_push_constant.hlsl"
 
 #include "color_helper.hlsl"
 
@@ -38,6 +38,8 @@ void main() {
     // dither
     uint frameIndex = push.frameIndex;
 
+    float blendSharpness = 2;
+
     // outColor = vec4(-viewPosition.z,0,0,1);
     // return;
 
@@ -52,7 +54,10 @@ void main() {
 
     MaterialData material = push.material;
 
-    vec3 absNormal = abs(normal);
+    vec3 absNormal = pow(abs(normal),vec3(blendSharpness));
+
+    //absNormal /= dot(absNormal,1)
+    
 
     vec3 albedoA = getAlbedo(oreTextureID.x,absNormal) * oreBlend.x;
     vec3 albedoB = getAlbedo(oreTextureID.y,absNormal) * oreBlend.y;
@@ -61,6 +66,8 @@ void main() {
     vec3 albedo = (albedoA+albedoB+albedoC)/(oreBlend.x+oreBlend.y+oreBlend.z);
 
     albedo = albedo * toLinear(material.color.rgb);
+
+    // albedo = mix(albedo,albedo*vec3(0.6,0.5,0.55),clamp(oreBlend.w,0,1));
     vec3 result = simpleLitShadow(albedo,normal,lightSpacePosition);
     outColor = vec4(result.xyz, 1.0);
     //outColor = vec4(normal,1.0);

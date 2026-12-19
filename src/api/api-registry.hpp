@@ -12,6 +12,7 @@
 #include <api/api-registry-item.hpp>
 #include <api/api-registry-recipe.hpp>
 #include <api/api-registry-widget.hpp>
+#include <api/api-registry-terrain.hpp>
 
 using std::string,std::variant;
 
@@ -58,6 +59,11 @@ namespace API {
 
         widgetRegistry["__index"] = &WidgetRegistry::index;
         widgetRegistry["__newindex"] = &WidgetRegistry::newindex;
+
+
+        sol::usertype<TerrainRegistry> terrainRegistry = lua.new_usertype<TerrainRegistry>("terrainRegistry",sol::no_constructor);
+
+        terrainRegistry["__index"] = &TerrainRegistry::index;
 
     }
 

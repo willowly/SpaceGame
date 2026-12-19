@@ -14,11 +14,24 @@
 #include <cmath> // for cube root
 #include <math.h>
 
+struct VoxelVertex {
+    vec3 pos;
+};
 
-class TerrainShapeSettings : public JPH::ShapeSettings {
+class VoxelMeshShapeSettings : public JPH::ShapeSettings {
 
     public:
-    TerrainShapeSettings(MeshData<TerrainVertex>& terrain,std::vector<VoxelData>& voxelData,float size) : terrain(terrain), voxelData(voxelData), size(size) {
+
+    template<typename Vertex>
+    VoxelMeshShapeSettings(MeshData<Vertex>& inMesh,std::vector<VoxelMeshData>& voxelData,float size) : voxelData(voxelData), size(size) {
+        for (auto index : inMesh.indices)
+        {
+            terrain.indices.push_back(index);
+        }
+        for (auto vertex : inMesh.vertices)
+        {
+            terrain.vertices.push_back({vertex.pos});
+        }
         
     }
 
@@ -26,8 +39,8 @@ class TerrainShapeSettings : public JPH::ShapeSettings {
 
     
 
-    MeshData<TerrainVertex>& terrain;
-    std::vector<VoxelData>& voxelData;
+    MeshData<VoxelVertex> terrain;
+    std::vector<VoxelMeshData>& voxelData;
     float size;
 
 };
@@ -36,13 +49,13 @@ class TerrainShapeSettings : public JPH::ShapeSettings {
 #define TERRAIN_SHAPE_TYPE JPH::EShapeType::User1
 #define TERRAIN_SHAPE_SUB_TYPE JPH::EShapeSubType::User1
 
-class TerrainShape : public JPH::Shape {
+class VoxelMeshShape : public JPH::Shape {
 
     
     
 
-    MeshData<TerrainVertex> meshData;
-    std::vector<VoxelData> voxelData;
+    MeshData<VoxelVertex> meshData;
+    std::vector<VoxelMeshData> voxelData;
     JPH::AABox localBounds;
     int sizeInCells = 1;
     float cellSize = 0.5f;
@@ -54,11 +67,11 @@ class TerrainShape : public JPH::Shape {
     }
     
     public:
-    TerrainShape() : Shape(TERRAIN_SHAPE_TYPE,TERRAIN_SHAPE_SUB_TYPE) {};
-    TerrainShape(const TerrainShapeSettings &inSettings, ShapeResult &outResult) : Shape(TERRAIN_SHAPE_TYPE,TERRAIN_SHAPE_SUB_TYPE), meshData(inSettings.terrain), voxelData(inSettings.voxelData) {
+    VoxelMeshShape() : Shape(TERRAIN_SHAPE_TYPE,TERRAIN_SHAPE_SUB_TYPE) {};
+    VoxelMeshShape(const VoxelMeshShapeSettings &inSettings, ShapeResult &outResult) : Shape(TERRAIN_SHAPE_TYPE,TERRAIN_SHAPE_SUB_TYPE), meshData(inSettings.terrain), voxelData(inSettings.voxelData) {
         localBounds.mMin = JPH::Vec3(0.0f,0.0f,0.0f);
         localBounds.mMax = Physics::toJoltVec(glm::vec3(inSettings.size));
-        sizeInCells = (int)std::cbrt((float)voxelData.size());
+        sizeInCells = (int)std::cbrt((float)voxelData.size())-1;
         cellSize = inSettings.size / sizeInCells;
     }
 
@@ -80,10 +93,21 @@ class TerrainShape : public JPH::Shape {
         return tri;
     }
 
-    void UpdateMesh(const MeshData<TerrainVertex>& newMeshData,const std::vector<VoxelData>& newVoxelData) {
-        meshData = newMeshData;
+    template<typename Vertex>
+    void UpdateMesh(const MeshData<Vertex>& newMeshData,const std::vector<VoxelMeshData>& newVoxelData) {
+        meshData.clear();
+        for (auto index : newMeshData.indices)
+        {
+            meshData.indices.push_back(index);
+        }
+        for (auto vertex : newMeshData.vertices)
+        {
+            meshData.vertices.push_back({vertex.pos});
+        }
         voxelData = newVoxelData;
     }
+
+
 
     inline unsigned int GetSubShapeIDBitsRecursive() const override { return 0; } // no sub shapes I think?
     inline float GetInnerRadius() const override { return 0.0f; }
@@ -211,7 +235,7 @@ class TerrainShape : public JPH::Shape {
         assert(inShape->GetType() == TERRAIN_SHAPE_TYPE);
 
         const JPH::ConvexShape *shape1 = static_cast<const JPH::ConvexShape *>(inShapeCast.mShape);
-	    const TerrainShape *shape2 = static_cast<const TerrainShape *>(inShape);
+	    const VoxelMeshShape *shape2 = static_cast<const VoxelMeshShape *>(inShape);
 
         JPH::CastConvexVsTriangles cast(inShapeCast,inShapeCastSettings,inScale,inCenterOfMassTransform2,inSubShapeIDCreator1, ioCollector);
             
@@ -237,7 +261,7 @@ class TerrainShape : public JPH::Shape {
                 for (int x = std::max(0,(int)floor(transformedBounds1.mMin.GetX())); x <= std::min(shape2->sizeInCells-1,(int)ceil(transformedBounds1.mMax.GetX())); x++)
                 {
 
-                    auto voxel = voxelData[getPointIndex(x,y,z,shape2->sizeInCells)];
+                    auto voxel = voxelData[getPointIndex(x,y,z,shape2->sizeInCells+1)];
                     for (int i = voxel.verticesStart;i < voxel.verticesEnd;i += 3)
                     {
                         
@@ -278,7 +302,7 @@ class TerrainShape : public JPH::Shape {
         assert(inShape2->GetType() == TERRAIN_SHAPE_TYPE);
 
         const JPH::ConvexShape *shape1 = static_cast<const JPH::ConvexShape *>(inShape1);
-	    const TerrainShape *shape2 = static_cast<const TerrainShape *>(inShape2);
+	    const VoxelMeshShape *shape2 = static_cast<const VoxelMeshShape *>(inShape2);
 
         auto collide = JPH::CollideConvexVsTriangles(shape1,inScale1,inScale2,inCenterOfMassTransform1,inCenterOfMassTransform2,inSubShapeIDCreator1.GetID(), inCollideShapeSettings, ioCollector);
             
@@ -302,7 +326,7 @@ class TerrainShape : public JPH::Shape {
                 for (int x = std::max(0,(int)floor(transformedBounds1.mMin.GetX())); x <= std::min(shape2->sizeInCells-1,(int)ceil(transformedBounds1.mMax.GetX())); x++)
                 {
 
-                    auto voxel = voxelData[getPointIndex(x,y,z,shape2->sizeInCells)];
+                    auto voxel = voxelData[getPointIndex(x,y,z,shape2->sizeInCells+1)];
                     for (int i = voxel.verticesStart;i < voxel.verticesEnd;i += 3)
                     {
                         
@@ -337,7 +361,7 @@ class TerrainShape : public JPH::Shape {
     {
         
         JPH::ShapeFunctions &f = JPH::ShapeFunctions::sGet(TERRAIN_SHAPE_SUB_TYPE);
-        f.mConstruct = []() -> Shape * { return new TerrainShape; };
+        f.mConstruct = []() -> Shape * { return new VoxelMeshShape; };
         f.mColor = JPH::Color::sRed;
 
         for (JPH::EShapeSubType s : JPH::sConvexSubShapeTypes)
@@ -353,9 +377,9 @@ class TerrainShape : public JPH::Shape {
 };
 
 
-JPH::Shape::ShapeResult TerrainShapeSettings::Create() const {
+JPH::Shape::ShapeResult VoxelMeshShapeSettings::Create() const {
     if (mCachedResult.IsEmpty()) {
-		    JPH::Ref<JPH::Shape> shape = new TerrainShape(*this, mCachedResult);
+		    JPH::Ref<JPH::Shape> shape = new VoxelMeshShape(*this, mCachedResult);
         }
 	    return mCachedResult;   
 

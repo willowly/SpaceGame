@@ -1,11 +1,12 @@
 type: place_block_tool
 place_animation_rotation: 
-  x: -0.422618
+  x: 0.017452
   y: 0.000000
   z: 0.000000
-  w: 0.906308
+  w: 0.999848
 place_animation_time: 0.200000
 block: tin
+sfx_place: Dig
 held_model: item_plate
 held_model_material: tin_plate
 model_offset: 
@@ -32,3 +33,5 @@ default_sprite:
 default_model: item_plate
 default_material: tin_plate
 default_model_scale: 0.300000
+default_weight: 1.000000
+fuel_value: 0.000000

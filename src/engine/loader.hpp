@@ -11,6 +11,8 @@
 
 #include "debug.hpp"
 
+#include "audio/audio-engine.hpp"
+
 using std::string,std::vector;
 
 class Loader {
@@ -25,11 +27,13 @@ class Loader {
             loadModels(registry,vulkan);
             loadTextures(registry,vulkan);
             loadShaders(registry,vulkan);
+            loadAudioClips(registry);
             loadDefaultMaterials(registry,vulkan);
             loadFonts(registry,vulkan);
             loadTypeInfo(registry);
             loadAssetFileStubs(registry,vulkan);
             runLoadScript(registry,vulkan,lua);
+            loadGeneratedAudioEvents(registry);
             loadAssetFileProperties(registry,vulkan);
             loadRecipes(registry);
         }
@@ -61,7 +65,7 @@ class Loader {
                 entrySource.append(entry.path().filename().string());
 
                 if(!std::filesystem::exists(entrySource) ) {
-                    std::filesystem::remove(entryDest);
+                    std::filesystem::remove_all(entryDest);
                     Debug::info("deleted " + entryDest.string(),InfoPriority::MEDIUM);
                     continue;
                 }
@@ -163,11 +167,75 @@ class Loader {
             }
         }
 
+        void loadAudioClips(Registry& registry) {
+            Debug::addTrace("audio_clips");
+            std::cout << "Loading AudioClips" << std::endl;
+            loadAudioClipsFromDir(registry,"assets/audio/clips");
+            
+            Debug::subtractTrace();
+        }
+
+        void loadAudioClipsFromDir(Registry& registry,string path) {
+            for (const auto & entry : std::filesystem::directory_iterator(path)) {
+                std::filesystem::path p(entry.path());
+
+                if(entry.is_directory()) {
+                    loadAudioClipsFromDir(registry,entry.path().string());
+                    continue;
+                }
+                
+                string extension = entry.path().extension().string();
+                if(extension != ".wav" /*&& extension != ".jpg" && extension != ".jpeg"*/) continue;
+                
+                string name = p.stem().string();
+                
+                if(extension == ".wav") {
+                    auto clipPtr = registry.addAny(name,AudioClip());
+                    clipPtr->loadFile(p.string());
+                }
+                // if(extension == ".jpg" || extension == ".jpeg") {
+                //     texture->loadFromFile(entry.path().string(),Texture::Format::RGB);
+                // }
+
+                Debug::info("Loaded AudioClip \"" + name + "\"",InfoPriority::MEDIUM);
+
+            }
+        }
+
+        string getAudioEventName(string clipName) {
+            int i = clipName.find_last_of('_');
+            if(i != std::string::npos) {
+                string end = clipName.substr(i,clipName.size()-i);
+                if(end.find_first_not_of("_0123456789") == std::string::npos) {
+                    return clipName.substr(0,i);
+                }
+            }
+            return clipName;
+        }
+
+        void loadGeneratedAudioEvents(Registry& registry) {
+
+            std::map<string,AudioEvent> generated;
+            for(auto pair : registry.getAnys<AudioClip>()) {
+                string name = getAudioEventName(pair.first);
+                if(registry.has<AudioEvent>(name)) {
+                    continue;
+                }
+                std::cout << pair.first << " -> " << name << std::endl;
+                generated[name].clips.push_back(pair.second);
+            }
+
+            for(auto pair : generated) {
+                registry.addAny(pair.first,pair.second);
+            }
+        }
+
+
         void loadDefaultMaterials(Registry& registry,Vulkan* vulkan) {
             registry.addMaterial(DEFAULT_CONSTRUCTION_MATERIAL_KEY,vulkan->createMaterial<LitMaterialData,ConstructionVertex>("construction",LitMaterialData(registry.getTexture("rock"))));
             PipelineOptions options;
-            options.shadowFragmentShader = "terrain";
-            registry.addMaterial(DEFAULT_TERRAIN_MATERIAL_KEY,vulkan->createMaterial<LitMaterialData,TerrainVertex>("terrain",LitMaterialData(registry.getTexture("rock"))));
+            options.shadowFragmentShader = Vulkan::fragCodePath("terrain_shadow");
+            registry.addMaterial(DEFAULT_TERRAIN_MATERIAL_KEY,vulkan->createMaterial<LitMaterialData,TerrainVertex>("terrain",LitMaterialData(registry.getTexture("rock")),options));
         }
 
         void loadShaders(Registry& registry,Vulkan* vulkan) {
@@ -190,23 +258,32 @@ class Loader {
 
         void loadAssetFileStubs(Registry& registry,Vulkan* vulkan) {
             Debug::addTrace("items");
-            loadObjectStubsFromDir<Item>(registry,vulkan,"assets/items");
-            loadObjectStubsFromDir<Block>(registry,vulkan,"assets/blocks");
-            loadObjectStubsFromDir<MaterialObject>(registry,vulkan,"assets/materials");
-            loadObjectStubsFromDir<Recipe>(registry,vulkan,"assets/recipes");
-            loadObjectStubsFromDir<Actor>(registry,vulkan,"assets/actors");
-            loadObjectStubsFromDir<Widget>(registry,vulkan,"assets/widgets");
+            loadAssetFileStubsFromDir<Item>(registry,vulkan,"assets/items");
+            loadAssetFileStubsFromDir<Block>(registry,vulkan,"assets/blocks");
+            loadAssetFileStubsFromDir<MaterialObject>(registry,vulkan,"assets/materials");
+            loadAssetFileStubsFromDir<Recipe>(registry,vulkan,"assets/recipes");
+            loadAssetFileStubsFromDir<Actor>(registry,vulkan,"assets/actors");
+            loadAssetFileStubsFromDir<Widget>(registry,vulkan,"assets/widgets");
+
+            loadAssetFileStubsFromDir<AudioEvent>(registry,vulkan,"assets/audio/events");
+            loadAssetFileStubsFromDir<TerrainType>(registry,vulkan,"assets/terrain/types");
+            loadAssetFileStubsFromDir<TerrainSettings>(registry,vulkan,"assets/terrain/settings");
             Debug::subtractTrace();
         }
 
         void loadAssetFileProperties(Registry& registry,Vulkan* vulkan) {
             Debug::addTrace("items");
-            loadObjectPropertiesFromDir<Item>(registry,vulkan,"assets/items");
-            loadObjectPropertiesFromDir<Block>(registry,vulkan,"assets/blocks");
-            loadObjectPropertiesFromDir<MaterialObject>(registry,vulkan,"assets/materials");
-            loadObjectPropertiesFromDir<Recipe>(registry,vulkan,"assets/recipes");
-            loadObjectPropertiesFromDir<Actor>(registry,vulkan,"assets/actors");
-            loadObjectPropertiesFromDir<Widget>(registry,vulkan,"assets/widgets");
+            loadAssetFilePropertiesFromDir<Item>(registry,vulkan,"assets/items");
+            loadAssetFilePropertiesFromDir<Block>(registry,vulkan,"assets/blocks");
+            loadAssetFilePropertiesFromDir<MaterialObject>(registry,vulkan,"assets/materials");
+            loadAssetFilePropertiesFromDir<Recipe>(registry,vulkan,"assets/recipes");
+            loadAssetFilePropertiesFromDir<Actor>(registry,vulkan,"assets/actors");
+            loadAssetFilePropertiesFromDir<Widget>(registry,vulkan,"assets/widgets");
+
+            loadAssetFilePropertiesFromDir<AudioEvent>(registry,vulkan,"assets/audio/events");
+            loadAssetFilePropertiesFromDir<TerrainType>(registry,vulkan,"assets/terrain/types");
+            loadAssetFilePropertiesFromDir<TerrainSettings>(registry,vulkan,"assets/terrain/settings");
+
             for(auto pair : registry.getObjects<MaterialObject>()) {
                 auto mat = pair.second;
                 mat->loadMaterial(vulkan);
@@ -219,15 +296,19 @@ class Loader {
             for(auto pair : registry.getBlocks()) {
                 pair.second->getRecipes(func);
             }
+
+            for(auto pair : registry.getActors()) {
+                pair.second->getRecipes(func);
+            }
         }
 
         template<typename T>
-        void loadObjectStubsFromDir(Registry& registry,Vulkan* vulkan,string path) {
+        void loadAssetFileStubsFromDir(Registry& registry,Vulkan* vulkan,string path) {
             for (const auto & entry : std::filesystem::directory_iterator(path)) {
                 std::filesystem::path p(entry.path());
 
                 if(entry.is_directory()) {
-                    loadObjectStubsFromDir<T>(registry,vulkan,entry.path().string());
+                    loadAssetFileStubsFromDir<T>(registry,vulkan,entry.path().string());
                     continue;
                 }
                 
@@ -244,22 +325,32 @@ class Loader {
 
                 std::ifstream file(entry.path().string());
 
-                auto obj = serializer.deserializeStub<T>(file);
+                if constexpr(std::is_convertible_v<T*,Object*>) {
+                    
+                    auto obj = serializer.deserializeStub<T>(file);
 
-                registry.addObject<T>(name,std::move(obj));
+                    registry.addObject<T>(name,std::move(obj));
 
-                Debug::info("Loaded Object \"" + name + "\" (" + registry.getTypeName(typeid(T).name()) + ")",InfoPriority::MEDIUM);
+                    Debug::info("Loaded Object \"" + name + "\" (" + registry.getTypeName(typeid(T).name()) + ")",InfoPriority::MEDIUM);
+                } else {
+                    auto obj = serializer.deserializeStubAny<T>(file);
+
+                    registry.addAny<T>(name,obj);
+
+                    Debug::info("Loaded Any \"" + name + "\" (" + registry.getTypeName(typeid(T).name()) + ")",InfoPriority::MEDIUM);
+                }
+
                 Debug::subtractTrace();
             }
         }
 
         template<typename T>
-        void loadObjectPropertiesFromDir(Registry& registry,Vulkan* vulkan,string path) {
+        void loadAssetFilePropertiesFromDir(Registry& registry,Vulkan* vulkan,string path) {
             for (const auto & entry : std::filesystem::directory_iterator(path)) {
                 std::filesystem::path p(entry.path());
 
                 if(entry.is_directory()) {
-                    loadObjectPropertiesFromDir<T>(registry,vulkan,entry.path().string());
+                    loadAssetFilePropertiesFromDir<T>(registry,vulkan,entry.path().string());
                     continue;
                 }
                 
@@ -299,6 +390,7 @@ class Loader {
             lua["items"] = API::ItemRegistry(registry);
             lua["recipes"] = API::RecipeRegistry(registry);
             lua["widgets"] = API::WidgetRegistry(registry);
+            lua["terrain"] = API::TerrainRegistry(registry);
             lua.do_file("scripts/load.lua");
         }
 

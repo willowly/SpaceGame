@@ -44,6 +44,8 @@
 
 #include "graphics/basic-model.hpp"
 
+#include "item/recipe.hpp"
+
 #include <print>
 
 struct LookingAtData {
@@ -87,7 +89,7 @@ public:
     float rotationSpeed = 90;
     float rotationAcceleration = 5;
     float itemDropDistance = 4;
-    vec3 thirdPersonCameraOffset = vec3(1, 2.0f, 10);
+    vec3 thirdPersonCameraOffset = vec3(1, 2.0f, 30);
     vec3 thirdPersonCameraRot = {};
     float inputBuffer = 0.05f;      // 3 frames
     float coyoteTime = 0.1f;        // 6 frames
@@ -96,6 +98,13 @@ public:
     Mesh<Vertex> *model = nullptr;
     MaterialObject* material = nullptr;
     float modelScale = 1;
+
+    float maxHealth = 100;
+    float health = 0;
+
+    float maxOxygen = 50;
+    float oxygen = 0;
+    float oxygenUseRate = 0.2f;
 
     BasicModel selectorModel;
 
@@ -152,7 +161,7 @@ public:
 
     Inventory inventory;
 
-    int maxWeight;
+    int maxWeight = 0;
 
     ItemStack craftingStack;
 
@@ -191,6 +200,11 @@ public:
                                             material(character.material),
                                             modelScale(character.modelScale),
                                             selectorModel(character.selectorModel),
+                                            footstepRate(character.footstepRate),
+                                            sfx_footstep(character.sfx_footstep),
+                                            maxHealth(character.maxHealth),
+                                            maxOxygen(character.maxOxygen),
+                                            maxWeight(character.maxWeight),
                                             Actor(character)
     {
     }
@@ -206,6 +220,10 @@ public:
     vec3 angularVelocity = vec3(0.0f);
 
     LookingAtData lookingAtData {};
+
+    AudioEvent* sfx_footstep = {};
+    float footstepTimer = 0;
+    float footstepRate = 1;
 
     struct EventHeldItemChanged
     {
@@ -269,6 +287,8 @@ public:
         auto bodySettings = body.getDefaultCharacterSettings(this, new JPH::CapsuleShape(capsuleSettings, result), position, rotation);
 
         // bodySettings.mUserData = ActorUserData(this).asUInt();
+        health = maxHealth;
+        oxygen = maxOxygen;
 
         body.spawn(world, this, bodySettings);
     }
@@ -301,10 +321,9 @@ public:
             return;
 
         auto itemActor = dynamic_cast<ItemActor *>(contact.otherActor);
-        if (itemActor != nullptr)
+        if (itemActor != nullptr && getSpaceLeft() > 0)
         {
-            give(itemActor->stack);
-            itemActor->destroy(world);
+            itemActor->stack = give(itemActor->stack);
         }
     }
 
@@ -521,6 +540,13 @@ public:
         else
         {
             relativeVelocity = MathHelper::lerp(relativeVelocity, targetVelocity, groundAcceleration * dt);
+            if(glm::length(moveXZ) > 0) {
+                footstepTimer += dt;
+                if(footstepTimer > 1/footstepRate) {
+                    footstepTimer -= 1/footstepRate;
+                    world->playAudioEvent(sfx_footstep);  
+                }
+            }
         }
         velocity = transformDirection(relativeVelocity);
 
@@ -617,6 +643,8 @@ public:
 
     void attractItems(World *world)
     {
+        if(getSpaceLeft() <= 0) return;
+
         auto actors = world->overlapSphere(position, 3);
         for (auto actor : actors)
         {
@@ -657,11 +685,16 @@ public:
 
         updateLastTransform();
 
+        oxygen -= oxygenUseRate * dt;
+
         if (targetedActorID != Invalid_ActorID)
         {
-            vec3 cubePosition = world->getActor<Actor>(targetedActorID)->getPosition();
-            quat rotation = glm::quatLookAt(glm::normalize(getEyePosition() - cubePosition), transformDirection(vec3(0.0f, 1.0f, 0.0f)));
-            Debug::drawCube(cubePosition, vec3(1.0f), rotation, Color::green, dt);
+            auto targetedActor = world->getActor<Actor>(targetedActorID);
+            if(targetedActor != nullptr) {
+                vec3 cubePosition = world->getActor<Actor>(targetedActorID)->getPosition();
+                quat rotation = glm::quatLookAt(glm::normalize(getEyePosition() - cubePosition), transformDirection(vec3(0.0f, 1.0f, 0.0f)));
+                Debug::drawCube(cubePosition, vec3(1.0f), rotation, Color::green, dt);
+            }
         }
 
         if (ridingConstruction != nullptr)
@@ -705,6 +738,14 @@ public:
             getLookingAtData(world);
 
             attractItems(world);
+
+            if(getSpaceLeft() < 0) {
+                auto firstStack = getFirstItem();
+                if(firstStack != nullptr) {
+                    firstStack->amount--;
+                    world->spawn(ItemActor::makeInstance(ItemStack(firstStack->item,1,firstStack->storage), getEyePosition() + getEyeDirection() * 1.0f, getEyeRotation()));
+                }
+            }
         }
 
         // reset inputs
@@ -719,6 +760,7 @@ public:
 
         handleCrafting(dt);
     }
+    
 
     void getLookingAtData(World *world) {
         auto hitOpt = world->raycast(Ray(getEyePosition(), getEyeDirection()), 10, LayerMask::excludes({Layers::PLAYER, Layers::ITEM}));
@@ -989,6 +1031,8 @@ public:
             shake.startShake();
         }
 
+        moveSpeed += input.currentMouseScrollDelta * 0.1f * moveSpeed;
+
         // check for cheats access
         if (input.getKeyPressed(GLFW_KEY_F2))
         {
@@ -1107,6 +1151,13 @@ public:
         heldItemData.setAction(0);
         inMenu = true;
         openMenuObject = std::move(menuObject);
+    }
+
+    virtual void getRecipes(std::function<void(std::vector<Recipe*>&,RecipeFilter)> getRecipesFunction) {
+        getRecipesFunction(recipes,RecipeFilter{
+            .category = "crafting",
+            .maxIngredients = 1}
+        );
     }
 
     // we should turn this into a crafter module. tho it needs to be able to handle variables in storage too idk
@@ -1251,17 +1302,31 @@ public:
         return returnStack;
     }
 
-    void give(ItemStack stack)
+    ItemStack give(ItemStack stack)
     {
         onInventoryChanged({this, stack});
         for (auto &toolbarStack : toolbar)
         {
             if (toolbarStack.tryInsert(stack))
             {
-                return;
+                return {};
             }
         }
-        inventory.give(stack);
+        return inventory.tryGive(stack);
+    }
+
+    ItemStack* getFirstItem() {
+        auto slot = inventory.getFirstItem();
+        if(slot != nullptr) return slot;
+
+        for (auto &toolbarStack : toolbar)
+        {
+            if (!toolbarStack.isEmpty())
+            {
+                return &toolbarStack;
+            }
+        }
+        return nullptr;
     }
 
     int take(ItemStack stack)
@@ -1327,6 +1392,21 @@ public:
         return true;
     }
 
+    float giveOxygen(float oxygenToGive) override {
+
+        if(oxygen < 0) {
+            oxygen = 0;
+        }
+
+        oxygen += oxygenToGive;
+        if(oxygen > maxOxygen) {
+            float leftover = oxygen - maxOxygen;
+            oxygen = maxOxygen;
+            return leftover;
+        }
+        return 0;
+    }
+
     bool craftingStackHasIngredients(Recipe &recipe)
     {
         if (recipe.ingredients.size() != 1)
@@ -1343,6 +1423,8 @@ public:
     {
         if (!craftingStackHasIngredients(recipe))
             return false;
+        if(getSpaceLeft() < recipe.result.getWeight()) 
+            return false;
         craftNoCheck(recipe);
 
         return true;
@@ -1350,6 +1432,7 @@ public:
 
     void craftNoCheck(Recipe &recipe)
     {
+        
         craftingStack.take(recipe.ingredients[0]);
         give(recipe.result);
     }

@@ -1,0 +1,13 @@
+type: recipe
+category: crafting
+time: 0.500000
+ingredients: 
+  0: 
+    item: lead_rod
+    amount: 5
+  1: 
+    item: tin_plate
+    amount: 1
+result: 
+  item: lead_pickaxe
+  amount: 1

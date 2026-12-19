@@ -47,6 +47,16 @@ namespace TypeInfoLoader {
         battery->addConstProperty("widget",&BatteryBlock::widget);
         battery->setParent(block);
 
+        TypeInfo* oxygenGenerator = registry.addTypeInfo<BatteryBlock>("oxygen_generator");
+        oxygenGenerator->constructorFunction = [&]() {return std::make_unique<OxygenGenerator>();};
+        oxygenGenerator->addConstProperty("texture",&OxygenGenerator::texture);
+        oxygenGenerator->addConstProperty("max_charge",&OxygenGenerator::maxCharge);
+        oxygenGenerator->addConstProperty("max_oxygen",&OxygenGenerator::maxOxygen);
+        oxygenGenerator->addConstProperty("power_use",&OxygenGenerator::powerUse);
+        oxygenGenerator->addConstProperty("generation_speed",&OxygenGenerator::generationSpeed);
+        oxygenGenerator->addConstProperty("radius",&OxygenGenerator::radius);
+        oxygenGenerator->setParent(block);
+
         TypeInfo* furnace = registry.addTypeInfo<CrafterBlock>("crafter");
         furnace->constructorFunction = [&]() {return std::make_unique<CrafterBlock>();};
         furnace->addConstProperty("craft_speed",&CrafterBlock::craftSpeed);

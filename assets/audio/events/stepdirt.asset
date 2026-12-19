@@ -1,0 +1,11 @@
+type: audio_event
+volume: 0.200000
+clips: 
+  0: stepdirt_1
+  1: stepdirt_2
+  2: stepdirt_3
+  3: stepdirt_4
+  4: stepdirt_5
+  5: stepdirt_6
+  6: stepdirt_7
+  7: stepdirt_8

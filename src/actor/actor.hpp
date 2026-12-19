@@ -6,6 +6,7 @@
 #include "physics/structs.hpp"
 #include "engine/object.hpp"
 
+
 #include "persistance/actor/data-actor.hpp"
 
 
@@ -14,6 +15,9 @@ using glm::vec3, glm::quat;
 #ifndef WORLD
 class World;
 #endif
+
+struct Recipe;
+struct RecipeFilter;
 
 typedef unsigned int ActorID;
 #define Invalid_ActorID 0
@@ -48,6 +52,13 @@ class Actor : public Object {
 
         void setPosition(vec3 position) {
             this->position = position;
+        }
+
+        // move the last position to so that the previous frame lines up
+        void warpPosition(vec3 position) {
+            vec3 delta = position - this->position;
+            this->position = position;
+            this->lastPosition += delta;
         }
 
         vec3 getPosition() {
@@ -259,6 +270,14 @@ class Actor : public Object {
             actor->load(data);
 
             return actor;
+        }
+
+        virtual void getRecipes(std::function<void(std::vector<Recipe*>&,RecipeFilter)> getRecipesFunction) {
+
+        }
+
+        virtual float giveOxygen(float oxygenToGive) {
+            return oxygenToGive;
         }
 
     protected:

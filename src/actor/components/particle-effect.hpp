@@ -48,6 +48,8 @@ struct ParticleEffectSettings {
     vec3 emitterOffset = {};
     EmitterShape emitterShape = {};
     float emitterRadius = 0;
+
+    float gravityFactor = 0;
     
 };
 
@@ -118,6 +120,7 @@ class ParticleEffect {
 
             particle.age += dt;
             particle.pos += particle.velocity * dt;
+            particle.velocity += gravity *  dt;
             if(particle.age > particle.lifeTime) {
                 particle.age = -1; // destroy;
                 particlesAlive--;
@@ -142,6 +145,7 @@ class ParticleEffect {
 
         ParticleEffectSettings* settings = nullptr;
         float emission = 1;
+        vec3 gravity = {};
 
         ParticleEffect(ParticleEffectSettings* settings) : settings(settings) {
             

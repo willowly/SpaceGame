@@ -586,6 +586,9 @@ class Registry {
         TypeInfo* addTypeInfo(string name) {
             typeInfo.emplace(std::piecewise_construct,std::make_tuple(name),std::make_tuple(name,typeid(T).name()));
             typeIdToName[typeid(T).name()] = name;
+            if constexpr(!std::is_convertible_v<T*,Object*> && std::is_constructible_v<T>) {
+                typeInfo.at(name).constructorFunction = [] () {return T();};
+            }
             return &typeInfo.at(name);
         }
 

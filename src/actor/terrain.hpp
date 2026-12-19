@@ -67,11 +67,15 @@ class Terrain : public Actor {
     std::vector<ChunkAddress> chunksToRegenerate{};
 
     std::atomic<unsigned int> nextChunkId;
+
+    glm::mat4 renderMatrix;
     
     public:
     
     // DEBUG
     int selectedChunk = 0;
+    int lowestLOD = 0;
+    int highestLOD = 6;
     // DEBUG
     
 
@@ -114,7 +118,7 @@ class Terrain : public Actor {
         chunk->generateData(settings.generationSettings,address.layer);
         chunk->generateMesh(position);
         
-        //connect(*chunk,address); // this will end up generating the mesh for us :)
+
 
         if(!chunk->isReadyToRender()) {
             throw std::runtime_error("should be ready to render");
@@ -180,18 +184,18 @@ class Terrain : public Actor {
         return nullptr;
     }
 
-    void testNextChunkToLoad(ChunkAddress address,ChunkAddress& closest,float& closestDistance,vec3 cameraPosition,bool& chunkFound,bool allowNextLayer) {
+    void testNextChunkToLoad(ChunkAddress address,ChunkAddress& closest,float& closestDistance,vec3 cameraPosition,bool& chunkFound,bool lastLayer) {
         float size = getChunkWorldSize(address.layer);
         vec3 center = TerrainChunk::getWorldCenter(position,address.pos,size);
-        testNextChunkToLoad(address,closest,closestDistance,cameraPosition,chunkFound,allowNextLayer,center,size);
+        testNextChunkToLoad(address,closest,closestDistance,cameraPosition,chunkFound,lastLayer,center,size);
     }
 
-    void testNextChunkToLoad(ChunkAddress address,ChunkAddress& closest,float& closestDistance,vec3 cameraPosition,bool& chunkFound,bool allowNextLayer,vec3 testBoxCenter,float testBoxSize) {
+    void testNextChunkToLoad(ChunkAddress address,ChunkAddress& closest,float& closestDistance,vec3 cameraPosition,bool& chunkFound,bool lastLayer,vec3 testBoxCenter,float testBoxSize) {
         auto& chunks = chunkLayers[address.layer];
         vec3 closestPoint = MathHelper::getClosestPointOnBox(cameraPosition,testBoxCenter,vec3(testBoxSize/2.0f));
         float dist = glm::length(closestPoint - cameraPosition);
         if(!chunks.contains(address.pos)) {
-            if(dist < closestDistance) {
+            if(dist < closestDistance && (dist < settings.LODdistance * pow(TerrainChunk::LODscaleFactor,address.layer) || lastLayer)) {
                 closestDistance = dist;
                 closest = address;
                 chunkFound = true;
@@ -236,7 +240,9 @@ class Terrain : public Actor {
         ivec3 minChunk = cameraPositionChunk - ivec3(size);
         ivec3 maxChunk = cameraPositionChunk + ivec3(size);
 
-        if(layer == chunkLayers.size() - 1) {
+        bool lastLayer = layer == chunkLayers.size() - 1;
+
+        if(lastLayer) {
             minChunk = ivec3(-getChunkGridSize(layer)); // top layer is unlimited in terms of distance
             maxChunk = ivec3(getChunkGridSize(layer));
         } else {
@@ -255,7 +261,7 @@ class Terrain : public Actor {
                     LocationKey key(chunkPos);
                     std::shared_lock lock(chunksMtx);
                     lockType = 1;
-                    testNextChunkToLoad(ChunkAddress(layer,chunkPos),closestChunkAddress,closestChunkDist,cameraPosition,chunkFound,true);
+                    testNextChunkToLoad(ChunkAddress(layer,chunkPos),closestChunkAddress,closestChunkDist,cameraPosition,chunkFound,lastLayer);
                 }
             }
         }
@@ -263,12 +269,58 @@ class Terrain : public Actor {
         if(!chunkFound) {
             //std::lock_guard lock(loadedLayersMtx);
             //loadedLayers.at(topLayer) = true;
-            Debug::info("terrain layer " + std::to_string(layer) + " fully loaded",InfoPriority::HIGH);
+            //Debug::info("terrain layer " + std::to_string(layer) + " fully loaded",InfoPriority::HIGH);
             return std::nullopt;
         }
 
         return closestChunkAddress;
         
+    }
+
+    void testChunkToDestroy(vec3 pos,ivec3 chunkPos,TerrainChunk& chunk,ivec3& furthest,float& furthestDistance) {
+
+        vec3 center = chunk.getWorldCenter(position);
+        float distance = glm::distance(pos,center);
+        if(distance > furthestDistance) {
+            furthest = chunkPos;
+            furthestDistance = distance;
+        }
+    }
+
+    
+    std::optional<ChunkAddress> getNextChunkToDestroy(vec3 cameraPosition, int layer) {
+        
+        if(layer < 0 || layer >= chunkLayers.size()) {
+            throw std::runtime_error("invalid layer");
+        }
+        std::shared_lock lock(chunksMtx);
+        auto& chunkLayer = chunkLayers.at(layer);
+
+        ivec3 furthest = {};
+        float furthestDistance = 0;
+        
+        for(auto& pair : chunkLayer) {
+            auto chunkPos = pair.first;
+            auto& chunk = pair.second;
+            testChunkToDestroy(cameraPosition,chunkPos.asVec3(),chunk,furthest,furthestDistance);
+        }
+
+        if(furthestDistance > 2*settings.LODdistance * pow(TerrainChunk::LODscaleFactor,layer)) {
+            return ChunkAddress(layer,furthest);
+        }
+
+        return std::nullopt;
+
+        
+    }
+
+    void removeChunk(ChunkAddress address,World* world) {
+        std::unique_lock lock(chunksMtx);
+        assert(address.layer >= 0 && address.layer < chunkLayers.size());
+        auto& chunkLayer = chunkLayers[address.layer];
+        assert(chunkLayer.contains(address.pos));
+        chunkLayer.at(address.pos).destroy(world);
+        chunkLayer.erase(address.pos);
     }
     // how big the overall grid of chunks is
     // range of valid coordinates is (-size,size). 0 means 1 single chunk
@@ -324,6 +376,8 @@ class Terrain : public Actor {
 
         updateLOD(world);
 
+        updateRenderMatrix(world);
+
         world->addGravityWell(&gravityWell);
 
     }
@@ -331,6 +385,8 @@ class Terrain : public Actor {
     void step(World* world,float dt) override {
 
         updateLOD(world);
+        
+        updateRenderMatrix(world);
 
         regenerateChunkQueue();
 
@@ -348,14 +404,36 @@ class Terrain : public Actor {
         world->removeGravityWell(&gravityWell);
     }
 
+    void updateRenderMatrix(World* world) {
+
+        auto camera = world->getCamera();
+        vec3 delta = position - camera.position;
+
+        float realDistance = glm::length(delta);
+        delta = MathHelper::clampLength(delta,camera.farClip-settings.generationSettings.radius*1.5f);
+
+        vec3 renderPosition = camera.position + delta;
+
+        float scale = glm::length(delta) / realDistance;
+
+        renderMatrix = glm::translate(glm::mat4(1.0f),renderPosition);
+        renderMatrix = glm::scale(renderMatrix,vec3(scale));
+    }
+
     void updateLOD(World* world) {
         std::shared_lock lock(chunksMtx);
         //float distance = glm::length(world->getCamera().position - position);
-        auto& chunks = chunkLayers.back();
 
-        for(auto& pair : chunks) {
+        for(int layer = 0;layer < chunkLayers.size()-1;layer++) {
+            for(auto& pair : chunkLayers[layer]) {
+                auto& chunk = pair.second;
+                chunk.updateLOD(position,world->getCamera().position,layer,settings.LODdistance,settings.LODfadeDistance);
+            }
+        }
+
+        for(auto& pair : chunkLayers[chunkLayers.size()-1]) {
             auto& chunk = pair.second;
-            chunk.updateLOD(position,world->getCamera().position,chunkLayers.size() - 1,settings.LODdistance);
+            chunk.enableRender(); // last layer is always rendered
         }
 
         //setCurrentLODBasedOnDistance(distance);
@@ -451,9 +529,11 @@ class Terrain : public Actor {
 
         for(int layer = 0;layer < chunkLayers.size();layer++) {
             auto& chunks = chunkLayers[layer];
+            if(layer < lowestLOD) continue;
+            if(layer > highestLOD) continue;
             for(auto& pair : chunks) {
                 auto& chunk = pair.second;
-                chunk.addRenderables(vulkan,dt,position,layer,material);
+                chunk.addRenderables(vulkan,dt,renderMatrix,layer,material);
             }
         }
         //std::cout << "render time: " << (float)glfwGetTime() - clock << std::endl;
@@ -520,7 +600,7 @@ class Terrain : public Actor {
             Debug::warn("terrain settings missing: " + (string)data.terrainSettings);
             return nullptr;
         }
-        auto actor = makeInstance(material,*settings,data.seed,vec3(0.0f));
+        auto actor = makeInstance(material,*settings,data.seed,data.actor.position.toVec3());
         actor->load(data,loader);
         std::cout << "LOADING TERRAIN ACTOR" << std::endl;
 

@@ -13,7 +13,7 @@ namespace Physics {
         JPH::RegisterDefaultAllocator(); //we use the default allocator for jolt
         JPH::Factory::sInstance = new JPH::Factory(); //set the factory singleton
         JPH::RegisterTypes(); //idfk
-        TerrainShape::sRegister();
+        VoxelMeshShape::sRegister();
         physicsInitalized = true;
     }
 

@@ -8,6 +8,19 @@ namespace TypeInfoLoader {
     inline void loadActor(Registry& registry) {
 
         auto actor = registry.addTypeInfo<Actor>("actor");
+        actor->addConstProperty("name",&Actor::name);
+        
+        auto propActor = registry.addTypeInfo<PropActor>("prop_actor");
+        propActor->constructorFunction = [&]() {return PropActor::makeDefaultPrototype();};
+        propActor->addConstProperty("model",&PropActor::model);
+        propActor->setParent(actor);
+
+
+        auto particleEffectActor = registry.addTypeInfo<ParticleEffectActor>("particle_effect_actor");
+        particleEffectActor->constructorFunction = [&]() {return ParticleEffectActor::makeDefaultPrototype();};
+        particleEffectActor->addConstProperty("settings",&ParticleEffectActor::settings);
+        particleEffectActor->setParent(actor);
+
 
         auto character = registry.addTypeInfo<Character>("character");
         character->constructorFunction = [&]() {return Character::makeDefaultPrototype();};
@@ -20,6 +33,7 @@ namespace TypeInfoLoader {
         character->addConstProperty("air_acceleration",&Character::airAcceleration);
         character->addConstProperty("jump_force",&Character::jumpForce);
         character->addConstProperty("craft_speed",&Character::craftSpeed);
+        character->addConstProperty("max_weight",&Character::maxWeight);
         character->addConstProperty("rotation_speed",&Character::rotationSpeed);
         character->addConstProperty("rotation_acceleration",&Character::rotationAcceleration);
         character->addConstProperty("item_drop_distance",&Character::itemDropDistance);
@@ -34,12 +48,19 @@ namespace TypeInfoLoader {
         character->addConstProperty("model_scale",&Character::modelScale);
         character->addConstProperty("selector_model",&Character::selectorModel);
         character->addConstProperty("widget",&Character::widget);
+
+        character->addConstProperty("sfx_footstep",&Character::sfx_footstep);
+        character->addConstProperty("footstep_rate",&Character::footstepRate);
         character->setParent(actor);
 
 
         auto terrainType = registry.addTypeInfo<TerrainType>("terrain_type");
         terrainType->addConstProperty("item",&TerrainType::item);
         terrainType->addConstProperty("texture",&TerrainType::texture);
+        terrainType->addConstProperty("dropChance",&TerrainType::dropChance);
+        terrainType->addConstProperty("effect",&TerrainType::effect);
+        terrainType->addConstProperty("name",&TerrainType::name); // special field, gets auto filled
+        terrainType->setFolderName("terrain/types");
 
         auto terrainSettings = registry.addTypeInfo<TerrainSettings>("terrain_settings");
         terrainSettings->addConstProperty("generation_settings",&TerrainSettings::generationSettings);
@@ -50,6 +71,8 @@ namespace TypeInfoLoader {
         terrainSettings->addConstProperty("lod_distance_factor",&TerrainSettings::LODdistanceFactor);
         terrainSettings->addConstProperty("debris_mesh",&TerrainSettings::debrisMesh);
         terrainSettings->addConstProperty("debris_material",&TerrainSettings::debrisMaterial);
+        terrainSettings->addConstProperty("name",&TerrainSettings::name); // special field, gets auto filled
+        terrainSettings->setFolderName("terrain/settings");
 
         auto generationSettings = registry.addTypeInfo<GenerationSettings>("generation_settings");
 

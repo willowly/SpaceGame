@@ -141,14 +141,14 @@ class TerrainLoader {
 
                     int layers = terrain->getSettings().LODlayers;
 
-                    for (size_t i = 0; i < layers; i++)
+                    for (size_t j = 0; j < layers; j++)
                     {
-                        auto addressOpt = terrain->getNextChunkToload(pos,i);
+                        auto addressOpt = terrain->getNextChunkToload(pos,j);
                         if(addressOpt == std::nullopt) { // theres no next chunk
                             continue;
                         }
                         auto address = addressOpt.value();
-                        for (size_t i = 0; i < terrainJobCount; i++)
+                        for (size_t k = 0; k < terrainJobCount; k++)
                         {
                             static_assert(terrainJobCount > 0);
                             //std::cout << "MAIN: checking job" << jobIndex << std::endl;
@@ -158,9 +158,40 @@ class TerrainLoader {
                                 break;
                             };
                         }
+
+                        // auto furthestOpt = terrain->getNextChunkToDestroy(pos,i);
+
+                        // if(furthestOpt) {
+                        //     terrain->removeChunk(furthestOpt.value());
+                        // }
+
                     }
                     
                     
+                }
+            }
+        }
+    }
+
+    
+
+    void deletionIteration() {
+        for (int i = 0; i < getTerrainVectorSize(); i++)
+        {
+            auto terrain = getTerrain(i);
+            auto pos = getCameraPosition();
+            if(terrain != nullptr) {
+
+                int layers = terrain->getSettings().LODlayers;
+
+                for (size_t i = 0; i < layers-1; i++)
+                {
+                    auto furthestOpt = terrain->getNextChunkToDestroy(pos,i);
+
+                    if(furthestOpt) {
+                        terrain->removeChunk(furthestOpt.value(),world);
+                        chunksLoaded.at(i)--;
+                    }
                 }
             }
         }
@@ -238,6 +269,11 @@ class TerrainLoader {
             
             this->world = world;
 
+            start();
+        }
+
+        void start() {
+
             if(workerThreads.size() > 0) {
                 throw std::runtime_error("tried to start terrain loader when its already going!");
             }
@@ -265,6 +301,17 @@ class TerrainLoader {
             //mainThread = std::thread(&TerrainLoader::mainTask,this);
         }
 
+        void runDeletion(int iterations) {
+            assert(world != nullptr);
+            stop();
+
+            for(int i = 0;i < iterations;i++) {
+                deletionIteration();
+            }
+
+            start();
+        }
+
         void setCameraPosition(vec3 position) {
             std::scoped_lock lock(cameraPositionMutex);
             cameraPosition = position;
@@ -273,12 +320,16 @@ class TerrainLoader {
         void clear() {
             std::scoped_lock lock(terrainMutex);
             terrains.clear();
+            clearJobs();
+            
+            
+        }
+
+        void clearJobs() {
             for (auto& job : terrainJobs)
             {
                 job.finishJob();
             }
-            
-            
         }
 
         void stop() {
@@ -290,6 +341,8 @@ class TerrainLoader {
                 workerThread.join();
             }
             workerThreads.clear();
+
+            clearJobs();
         }
 
         void renderDebug() {

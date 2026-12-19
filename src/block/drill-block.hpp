@@ -101,10 +101,9 @@ class DrillBlock : public Block {
             auto& entry = construction->getBlock(position + BlockHelper::rotateByFacing(ivec3(0,0,-1),facing));
             if(entry.block != nullptr && entry.block->canInsert()) {
                 auto stackToInsert = inventory.getFirstItem();
-                if(!stackToInsert.isEmpty()) {
-                    stackToInsert.amount = 1;
-                    stackToInsert.amount = inventory.take(stackToInsert);
-                    auto remaining = entry.block->tryInsert(position,entry.storage,BlockHelper::rotateFacingByFacing(BlockFacing::BACKWARD,facing),stackToInsert);
+                if(stackToInsert != nullptr) {
+                    stackToInsert->amount--;
+                    auto remaining = entry.block->tryInsert(position,entry.storage,BlockHelper::rotateFacingByFacing(BlockFacing::BACKWARD,facing),ItemStack(stackToInsert->item,1,stackToInsert->storage));
                     inventory.give(remaining);
                 }
                 

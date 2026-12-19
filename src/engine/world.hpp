@@ -33,6 +33,8 @@
 
 #include "helper/event.hpp"
 
+#include "audio/audio-engine.hpp"
+
 using glm::vec3, glm::quat, std::unique_ptr, std::shared_ptr;
 
 #define WORLD
@@ -99,6 +101,8 @@ class World {
     Camera camera;
 
     ContactListener contactListener;
+
+    AudioEngine* audio = {};
 
     float sinceLastStep = 0;
 
@@ -191,6 +195,10 @@ class World {
 
         template<typename T>
         T* spawn(unique_ptr<T> spawned) {
+
+            if(spawned == nullptr) {
+                throw std::runtime_error("cannot spawn null actor");
+            }
 
             
             auto* rawSpawned = spawned.get();
@@ -338,6 +346,11 @@ class World {
             if(sinceLastStep > 0.1f) {
                 sinceLastStep = 0.1f; //we dont want to get caught in an infinite loop! if the physics takes too long the game will just slow down
             }
+
+            if(audio != nullptr) {
+                audio->update3D();
+            }
+
             //max 5 steps before we render again (dont wanna get caught in an infinite loop!)
             while (sinceLastStep > stepDt)
             {
@@ -427,6 +440,12 @@ class World {
             physicsStep(dt);
 
             
+        }
+
+        void moveOrigin(vec3 movement) {
+            for(auto& actor : actors) {
+                actor->warpPosition(actor->getPosition() - movement);
+            }
         }
 
         void eraseDestroyedActors() {
@@ -522,6 +541,19 @@ class World {
 
             return std::nullopt;
         }
+
+        void setAudioEngine(AudioEngine* engine) {
+            audio = engine;
+        }
+
+        void playAudioEvent(AudioEvent* event,vec3 position = {}) {
+            if(audio == nullptr) {
+                Debug::warn("Audio engine not attached to world");
+                return;
+            }
+            audio->playEvent(event,position);
+        }
+        
 
         std::optional<Actor*> overlapBox(vec3 position,vec3 size,quat rotation = glm::identity<quat>()) {
             BroadPhaseLayerFilter broadFilter(BroadPhaseLayerTable{true,true,false}); 

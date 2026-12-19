@@ -4,10 +4,13 @@
 #include <vector>
 #include <string>
 #include <cstdint>
+#include <filesystem>
 
 using std::string, std::ifstream, std::ofstream, std::getline, std::vector;
 
 namespace FileHelper {
+
+    bool exists(string path);
 
     std::vector<char> readBinary(string path);
 

@@ -1,0 +1,6 @@
+type: terrain_type
+item: sand
+texture: sand
+dropChance: 0.200000
+effect: 
+name: sand

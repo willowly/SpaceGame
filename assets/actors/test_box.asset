@@ -1,0 +1,15 @@
+type: prop_actor
+model: 
+  mesh: cube
+  material: cockpit
+  offset: 
+    x: 0.000000
+    y: 0.000000
+    z: 0.000000
+  rotation: 
+    x: 0.000000
+    y: 0.000000
+    z: 0.000000
+    w: 1.000000
+  scale: 1.000000
+name: test_box

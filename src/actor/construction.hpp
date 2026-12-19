@@ -36,6 +36,8 @@
 
 #include "block/display/block-display.hpp"
 
+#include "physics/jolt-terrain-shape.hpp"
+
 using glm::ivec3, glm::vec3;
 using std::unordered_map;
 
@@ -104,6 +106,21 @@ class ElectricNetwork {
         void changeCurrentCharge(float change) {
             currentCharge += change;
             currentCharge = std::clamp(currentCharge,0.0f,maxCharge);
+        }
+
+        //returns a number from 1-0 based on how much power was able to be used
+        bool tryUsePower(float power,float dt) {
+
+
+            if(currentCharge == 0) {
+                return false;
+            }
+
+            float change = -power * dt;
+
+
+            changeCurrentCharge(-power * dt);
+            return currentCharge > 0;
         }
 
         
@@ -237,6 +254,7 @@ class Construction : public Actor
     // Rigidbody Class
     Rigidbody body;
     JPH::MutableCompoundShape *physicsShape = nullptr;
+    VoxelMeshShape* voxelMeshShape = nullptr;
     JPH::Vec3 physicsOldCOM;
     ActorUserData physicsUserData;
 
@@ -309,6 +327,8 @@ public:
 
         constexpr auto operator<=>(const Location &) const = default;
     };
+
+    int stepCallbackStartIndex;
     std::map<Location, bool> stepCallbacks;
     std::map<Location, bool> controlCallbacks;
 
@@ -322,6 +342,8 @@ public:
         accumulatedThrustForce = vec3(0.0f);
         accumulatedTorque = vec3(0.0f);
 
+        // TODO: cycle between from starting points
+        stepCallbackStartIndex++;
         for (auto &pair : stepCallbacks)
         {
 

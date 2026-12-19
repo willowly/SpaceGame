@@ -1,5 +1,4 @@
 #pragma once
-#include <engine/world.hpp>
 #include "engine/input.hpp"
 #include "graphics/vulkan.hpp"
 #include "helper/sprite.hpp"
@@ -13,6 +12,8 @@ struct ItemStack;
 class Character;
 
 class LookingAtData;
+
+class World;
 
 // just the durability bar for now, but maybe there will be more idk
 struct ItemDisplayData {
