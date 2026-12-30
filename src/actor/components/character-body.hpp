@@ -47,6 +47,8 @@ class CharacterBody {
     public:
         bool generateCollisionEvents = false;
 
+        std::function<void(float)> onImpact;
+
         JPH::CharacterVirtual* getCharacter() {
             return character;
         }
@@ -112,7 +114,12 @@ class CharacterBody {
             
             character->SetPosition(Physics::toJoltVec(position));
             character->SetRotation(Physics::toJoltQuat(rotation).Normalized());
-            character->SetLinearVelocity(Physics::toJoltVec(velocity + (gravity * dt)));
+
+            if(character->GetGroundState() == JPH::CharacterBase::EGroundState::OnGround) {
+                character->SetLinearVelocity(Physics::toJoltVec(velocity));
+            } else {
+                character->SetLinearVelocity(Physics::toJoltVec(velocity + (gravity * dt)));
+            }
             character->SetUp(Physics::toJoltVec(rotation * vec3(0,1,0)));
 
             
@@ -121,6 +128,7 @@ class CharacterBody {
 
             bool wasSupported = character->IsSupported();
 
+
             JPH::CharacterVirtual::ExtendedUpdateSettings updateSettings;
             
             character->ExtendedUpdate(dt,Physics::toJoltVec(gravity),updateSettings,broadFilter,objectFilter,JPH::BodyFilter(),JPH::ShapeFilter(),world->getAllocator());
@@ -128,17 +136,24 @@ class CharacterBody {
             rotation = Physics::toGlmQuat(character->GetRotation().Normalized());
             velocity = Physics::toGlmVec(character->GetLinearVelocity());
 
-            // if(!character->IsSupported() && wasSupported) {
-            //     float velocity = (mPosition - old_position).Dot(mUp) / dt;
-            //     if (velocity <= 1.0e-6f)
-            //         character->StickToFloor(stickToFloorStepDown, inBroadPhaseLayerFilter, inObjectLayerFilter, inBodyFilter, inShapeFilter, inAllocator);
-            // }
+            
+            auto up = character->GetUp();
+            auto downVector = up * -0.5f; 
+
+            if(!character->IsSupported() && wasSupported) {
+                //float velocity = (mPosition - old_position).Dot(mUp) / dt;
+                //if (glm::length(glm::dot(velocity,Physics::toGlmVec(up))) <= 1.0e-6f)
+                    character->StickToFloor(downVector, broadFilter, objectFilter, JPH::BodyFilter(),JPH::ShapeFilter(),world->getAllocator());
+            }
             
             for(auto& contact : character->GetActiveContacts()) {
 
                 if(!contact.mHadCollision) {
                     continue;
                 }
+
+                
+
                 // if(generateCollisionEvents) {
                 //     ActorUserData* userData = ActorUserData::decode(contact.mUserData);
                 //     if(userData != nullptr && userData->actor != nullptr) {
@@ -155,6 +170,7 @@ class CharacterBody {
                         
                 //     }
                 // }
+                
                 JPH::Vec3 normal = contact.mSurfaceNormal;
                 if(!character->IsSlopeTooSteep(normal)) {
                     normal = Physics::toJoltQuat(rotation) * JPH::Vec3(0,1,0);
@@ -162,12 +178,14 @@ class CharacterBody {
                 } else {
                     // std::cout << "sloped contact: ";
                 }
-                // std::cout << StringHelper::toString(Physics::toGlmVec(normal)) << ": ";
                 auto delta = glm::dot(-velocity,Physics::toGlmVec(normal));
                 if(delta > -0.016) { // only allow in the direction of the normal
                     velocity += delta * Physics::toGlmVec(normal);
+
+                    float speedChange = glm::length(delta);
+
+                    if(onImpact) onImpact(speedChange);
                 }
-                // std::cout << StringHelper::toString(delta) << std::endl;
             }
             
         }

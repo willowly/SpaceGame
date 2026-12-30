@@ -48,9 +48,13 @@ namespace TypeInfoLoader {
         character->addConstProperty("model_scale",&Character::modelScale);
         character->addConstProperty("selector_model",&Character::selectorModel);
         character->addConstProperty("widget",&Character::widget);
+        character->addConstProperty("minimum_impact_velocity",&Character::minimumImpactVelocity);
+        character->addConstProperty("maximum_impact_velocity",&Character::maximumImpactVelocity);
+        character->addConstProperty("minimum_impact_damage",&Character::minimumImpactDamage);
 
         character->addConstProperty("sfx_footstep",&Character::sfx_footstep);
         character->addConstProperty("footstep_rate",&Character::footstepRate);
+        character->addConstProperty("sfx_hurt",&Character::sfx_hurt);
         character->setParent(actor);
 
 

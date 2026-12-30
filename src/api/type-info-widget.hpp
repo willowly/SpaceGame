@@ -54,6 +54,7 @@ namespace TypeInfoLoader {
         playerWidget->addConstProperty("recipe_slot",&PlayerWidget::recipeSlot);
         playerWidget->addConstProperty("oxygen_bar",&PlayerWidget::oxygenBar);
         playerWidget->addConstProperty("inventory_bar",&PlayerWidget::inventoryBar);
+        playerWidget->addConstProperty("health_bar",&PlayerWidget::healthBar);
         playerWidget->setParent(widget);
 
         TypeInfo* furnaceWidget = registry.addTypeInfo<FurnaceWidget>("furnace_widget");

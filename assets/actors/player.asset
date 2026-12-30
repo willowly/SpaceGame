@@ -6,7 +6,7 @@ radius: 0.400000
 ground_acceleration: 15.000000
 ground_decelleration: 20.000000
 air_acceleration: 3.000000
-jump_force: 3.000000
+jump_force: 5.000000
 craft_speed: 1.000000
 max_weight: 50
 rotation_speed: 90.000000
@@ -41,6 +41,9 @@ selector_model:
     w: 1.000000
   scale: 1.000000
 widget: player_widget
+minimum_impact_velocity: 10.000000
+maximum_impact_velocity: 50.000000
+minimum_impact_damage: 10.000000
 sfx_footstep: stepdirt
 footstep_rate: 3.000000
 name: player

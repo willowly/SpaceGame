@@ -7,6 +7,8 @@ namespace DebugMenu {
 
     inline void cheatsMenu(Character& player,World& world,Registry& registry) {
         ImGui::Begin("Cheats");
+        
+        ImGui::Checkbox("Creative Mode",&player.creativeMode);
 
         // Give Items
         if(ImGui::Button("Give Items")) {

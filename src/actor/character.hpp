@@ -46,6 +46,8 @@
 
 #include "item/recipe.hpp"
 
+#include "helper/damage-info.hpp"
+
 #include <print>
 
 struct LookingAtData {
@@ -99,12 +101,18 @@ public:
     MaterialObject* material = nullptr;
     float modelScale = 1;
 
+    bool creativeMode = false;
+
     float maxHealth = 100;
     float health = 0;
 
     float maxOxygen = 50;
     float oxygen = 0;
     float oxygenUseRate = 0.2f;
+
+    float minimumImpactVelocity; // does minimumImpactDamage damage
+    float minimumImpactDamage; 
+    float maximumImpactVelocity; // does maxHealth damage
 
     BasicModel selectorModel;
 
@@ -202,9 +210,13 @@ public:
                                             selectorModel(character.selectorModel),
                                             footstepRate(character.footstepRate),
                                             sfx_footstep(character.sfx_footstep),
+                                            sfx_hurt(character.sfx_hurt),
                                             maxHealth(character.maxHealth),
                                             maxOxygen(character.maxOxygen),
                                             maxWeight(character.maxWeight),
+                                            minimumImpactVelocity(character.minimumImpactVelocity),
+                                            maximumImpactVelocity(character.maximumImpactVelocity),
+                                            minimumImpactDamage(character.minimumImpactDamage),
                                             Actor(character)
     {
     }
@@ -224,6 +236,8 @@ public:
     AudioEvent* sfx_footstep = {};
     float footstepTimer = 0;
     float footstepRate = 1;
+
+    AudioEvent* sfx_hurt = {};
 
     struct EventHeldItemChanged
     {
@@ -290,6 +304,8 @@ public:
         health = maxHealth;
         oxygen = maxOxygen;
 
+        body.onImpact = std::bind(&Character::handleImpactDamage,this,std::placeholders::_1);
+
         body.spawn(world, this, bodySettings);
     }
 
@@ -314,8 +330,16 @@ public:
         // physicsCharacter->PostSimulation(0.01f); // small number to be on the floor
     }
 
+    // void handleImpact(float relativeSpeed) {
+
+    // }
+
     void collisionStart(World *world, const Collision &contact) override
     {
+
+        
+
+        //Debug::lua(std::format("collisionStart: {}",relativeSpeed));
 
         if (contact.otherActor == nullptr)
             return;
@@ -515,6 +539,8 @@ public:
             moveXZ = glm::normalize(moveXZ);
         vec3 targetVelocity = moveXZ * moveSpeed;
 
+        if(!creativeMode) flying = false;
+
         if (flying)
         {
             targetVelocity.y = moveInput.y * moveSpeed;
@@ -583,6 +609,19 @@ public:
         // if(!noClip) {
         //     world->collideBasic(this,height,radius);
         // }
+    }
+
+    void handleImpactDamage(float speed) {
+        if(speed > minimumImpactVelocity) {
+            float damage = MathHelper::lerp(minimumImpactDamage,maxHealth,(speed-minimumImpactVelocity)/(maximumImpactVelocity-minimumImpactVelocity));
+            takeDamage(DamageInfo{damage});
+        }
+    }
+
+    void takeDamage(DamageInfo info) {
+        health -= info.damage;
+        shake.startShake();
+        
     }
 
     void handleInteraction(World *world)
@@ -697,6 +736,11 @@ public:
             }
         }
 
+        if(creativeMode) {
+            health = maxHealth;
+            oxygen = maxOxygen;
+        }
+
         if (ridingConstruction != nullptr)
         {
 
@@ -755,6 +799,8 @@ public:
         dropInput = false;
         heldItemData.scrollDelta = 0;
         heldItemData.mouseDelta = vec2(0.0f);
+
+        groundedTimer = MathHelper::moveTowards(groundedTimer,0,dt);
 
         handleCamera(world);
 

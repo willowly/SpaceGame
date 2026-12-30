@@ -371,6 +371,13 @@ Character* GameApplication::handlePlayer(Camera& camera,DrawContext& drawContext
         }
     }
 
+    //HotKeys
+        if(input.getKeyPressed(GLFW_KEY_F4)) {
+            if(player != nullptr) {
+                player->creativeMode = !player->creativeMode;
+            }
+        }
+
     return player;
 }
 
@@ -548,6 +555,7 @@ void GameApplication::loop() {
         if(input.getKeyPressed(GLFW_KEY_F5)) { // work in progress
             reload();
         }
+
 
         
     // Get time (return time)

@@ -28,6 +28,7 @@ class PlayerWidget : public ActorWidget<Character> {
 
         ProgressBarWidget oxygenBar;
         ProgressBarWidget inventoryBar;
+        ProgressBarWidget healthBar;
         
         float cursorRectLength = 15;
         float cursorRectWidth = 3;
@@ -93,7 +94,9 @@ class PlayerWidget : public ActorWidget<Character> {
 
         oxygenBar.draw(context,player.oxygen/player.maxOxygen);
 
-        speedText->draw(context,vec2(screen.size.x*0.5f-200,screen.size.y-200),std::format("{}",std::round(player.oxygen)));
+        healthBar.draw(context,player.health/player.maxHealth);
+
+        speedText->draw(context,vec2(screen.size.x*0.5f-200,screen.size.y-200),std::format("{0:.2f}",player.groundedTimer));
 
         inventoryBar.draw(context,player.getTotalWeight()/player.maxWeight);
 

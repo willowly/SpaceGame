@@ -10,6 +10,13 @@ using glm::vec3,glm::ivec3;
 
 namespace MathHelper {
 
+    inline float sign(float a) {
+        if(a < 0) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
     
     inline vec3 lerp(vec3 a,vec3 b,float t) {
         return b*t + a*(1.0f-t);
@@ -35,8 +42,8 @@ namespace MathHelper {
 
     inline float moveTowards(float a,float b,float maxDelta) {
         float delta = b - a;
-        if(delta > maxDelta) {
-            delta = maxDelta;
+        if(abs(delta) > abs(maxDelta)) {
+            delta = MathHelper::sign(delta) * maxDelta;
         }
         return a + delta;
     }
@@ -50,13 +57,6 @@ namespace MathHelper {
         return closestPoint + boxCenter;
     }
 
-    inline float sign(float a) {
-        if(a < 0) {
-            return -1;
-        } else {
-            return 1;
-        }
-    }
 
     // float angleDifferenceDegrees(float a,float b) {
     //     a = glm::mod(a,180.0f);

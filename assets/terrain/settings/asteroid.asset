@@ -28,7 +28,7 @@ generation_settings:
       maxRadius: 2.500000
   debris_chance: 0.020000
   debris_size: 0.100000
-gravity: 4.000000
+gravity: 8.000000
 chunk_size: 30
 base_cell_size: 0.500000
 lod_distance: 40.000000
